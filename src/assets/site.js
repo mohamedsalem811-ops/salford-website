@@ -639,6 +639,10 @@
       if (e.key === 'Escape') close();
       else if (e.key === 'ArrowRight') go(at() + 1, true);
       else if (e.key === 'ArrowLeft') go(at() - 1, true);
+      else if (e.key === 'Tab') { // keep the keyboard inside the viewer
+        var b = [].slice.call(v.querySelectorAll('button')), k = b.indexOf(document.activeElement);
+        e.preventDefault(); b[(k + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus();
+      }
     };
     var onSize = function () { go(at()); };
     v.addEventListener('click', function (e) {

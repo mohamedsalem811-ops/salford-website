@@ -619,7 +619,8 @@
   /* ---------- Release 5: Ready to ask, menu count, review photos, mini product preview ---------- */
   var TODO = 'salford.rvTodo';
   function todoStale() { try { sessionStorage.removeItem(TODO); } catch (x) { /* private mode */ } }
-  (function navCount() {
+  /** The "Reviews · N" menu count (cached for a minute; `fresh` asks the server again, e.g. right after Ask or Skip). */
+  function navCount(fresh) {
     var link = $('[data-rv-count]');
     if (!link) return;
     var put = function (d) {
@@ -629,9 +630,10 @@
     };
     var c = null;
     try { c = JSON.parse(sessionStorage.getItem(TODO) || 'null'); } catch (x) { c = null; }
-    if (c && Date.now() - c.t < 60000 && !/^\/admin\/reviews/.test(location.pathname)) { put(c.d); return; }
+    if (!fresh && c && Date.now() - c.t < 60000 && !/^\/admin\/reviews/.test(location.pathname)) { put(c.d); return; }
     api('GET', '/reviews/todo').then(function (d) { put(d); try { sessionStorage.setItem(TODO, JSON.stringify({ t: Date.now(), d: d })); } catch (x) { /* ignore */ } }).catch(function () { /* the menu still works */ });
-  })();
+  }
+  navCount(false);
   /** A toast with one button (Undo). */
   function toastDo(m, label, fn) {
     var el = $('.toast'); el.className = 'toast'; el.textContent = m + ' ';
@@ -647,7 +649,7 @@
     tag.setAttribute('data-n', String(n));
     tag.className = 'tag ' + (n ? 'warn' : 'ok'); tag.textContent = n ? n + ' to send' : 'All done';
   }
-  function askPost(id, what) { todoStale(); return api('POST', '/orders/' + id + '/review-ask', { do: what }); }
+  function askPost(id, what) { todoStale(); return api('POST', '/orders/' + id + '/review-ask', { do: what }).then(function (r) { navCount(true); return r; }); }
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-ask]');
     if (!a) return;
@@ -748,7 +750,7 @@
     if (g('gift')) h += '<div><dt>They paid</dt><dd><span class="tag ret">Free gift</span></dd></div>';
     else if (paid) h += '<div><dt>They paid</dt><dd>' + lyd(paid) + '</dd></div>';
     if (d && !gone) {
-      h += '<div><dt>Today</dt><dd>' + esc(d.today_txt) + ' LYD' + (d.pct ? ' <span class="tag ok">−' + d.pct + '% offer</span>' : '') + (d.today !== d.price ? '<br><s class="a-muted">' + esc(d.price_txt) + '</s>' : '') + '</dd></div>';
+      h += '<div><dt>Today</dt><dd>' + esc(d.today_txt) + ' LYD' + (d.pct ? ' <span class="tag ok">−' + d.pct + '% offer</span>' : '') + (d.today !== d.price ? '<br><s class="a-muted">' + esc(d.price_txt) + ' LYD</s>' : '') + '</dd></div>';
       if (paid && !g('gift')) { var diff = d.today - Number(paid); if (diff) h += '<div><dt>Change</dt><dd class="a-muted">' + (diff > 0 ? '+' : '−') + lyd(Math.abs(diff)) + (diff > 0 ? ' more now' : ' less now') + '</dd></div>'; }
     }
     h += '</dl>';

@@ -372,7 +372,8 @@ const reviewPhoto = async (c: Context<{ Bindings: Env }>, id: number, n: number 
   return new Response(obj.body, {
     headers: {
       'content-type': obj.httpMetadata?.contentType || 'image/jpeg',
-      'cache-control': 'public, max-age=3600',
+      // short, so a photo the team hides stops showing soon on phones that saw it
+      'cache-control': 'public, max-age=600',
       'x-content-type-options': 'nosniff',
     },
   })

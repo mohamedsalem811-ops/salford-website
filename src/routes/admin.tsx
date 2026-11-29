@@ -8,7 +8,7 @@ import { V } from '../views/layout'
 import { assetPath } from '../lib/assets'
 import { adminApi } from './admin-api'
 import { sumRows, sumFromRow, STATUSES, STATUS_EN, isStatus, trackUrl, updateMessage, waCustomer, LINK_DAYS, type Status } from '../lib/orders'
-import { Shell, libyaTime } from '../views/admin-shell'
+import { Shell, libyaDay, libyaTime } from '../views/admin-shell'
 import { r1Pages } from './admin-r1'
 import { r2Pages } from './admin-r2'
 import { r3Pages } from './admin-r3'
@@ -379,7 +379,7 @@ admin.get('/orders/:id{[0-9]+}', async (c) => {
           {status !== 'new' ? <details class="a-preview"><summary>Message for “{STATUS_EN[status]}”</summary><pre dir="auto">{msgFor(status)}</pre></details> : null}
         </div>
         <div class="a-card">
-          <h2>Ask for a review {reviewed ? <span class="tag ok">{reviewed} received</span> : null}<span data-ask-state>{reminded ? <span class="tag">Reminder sent {libyaTime(reminded).slice(0, 6)}</span> : asked ? <span class="tag">Asked {libyaTime(asked).slice(0, 6)}</span> : null}</span></h2>
+          <h2>Ask for a review {reviewed ? <span class="tag ok">{reviewed} received</span> : null}<span data-ask-state>{reminded ? <span class="tag">Reminder sent {libyaDay(reminded)}</span> : asked ? <span class="tag">Asked {libyaDay(asked)}</span> : null}</span></h2>
           {!onSwitch(st, 'reviews_on') ? <p class="a-muted">Reviews are switched off. Turn them on in <a href="/admin/reviews">Reviews</a> to use this button.</p>
             : status !== 'delivered' ? <p class="a-muted">Available once the order is marked Delivered.</p>
             : !linkOk ? <p class="a-muted">This order is older than {LINK_DAYS} days, so its private link has expired.</p>

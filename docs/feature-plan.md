@@ -256,6 +256,10 @@ Template gallery (owner picks one look per occasion): https://claude.ai/artifact
      Skip + Undo, score line, "Reviews · N" in the menu.
    - Piece preview sheet in admin (orders, reviews, ready list, waiting list, customers): photos, code, price paid vs today,
      stock, removed pieces; "Open in shop", "Edit product", "Copy link".
+   - Polish (29 Nov 2026): the admin menu bar no longer stretches on short pages (iPad/iPhone) and "Log out" lines up;
+     "Reviews · N" updates right after Ask/Skip/Undo; the photo viewer keeps the keyboard inside it; review photos are
+     cached 10 minutes (a hidden photo stops showing sooner); review photo rows stay phone-sized on desktop;
+     the "Done" badge on reviewed pieces stays crisp; "Asked 5 Dec" dates; "LYD" on the crossed-out price in the preview.
 
 ## Per-release checklist
 typecheck + unit tests → deploy preview (test DB) → browser tests (iPhone/iPad/desktop, ar/en) incl. tamper tests →

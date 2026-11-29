@@ -9,6 +9,12 @@ export const libyaTime = (utc: string | number) => {
   const d = new Date(String(utc).replace(' ', 'T') + 'Z')
   return Number.isNaN(d.getTime()) ? String(utc) : libyaFmt.format(d)
 }
+/** Just the day, in Libya time: '5 Dec' (the same as the admin script writes after a tap). */
+const libyaDayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Tripoli', day: 'numeric', month: 'short' })
+export const libyaDay = (utc: string | number) => {
+  const d = new Date(String(utc).replace(' ', 'T') + 'Z')
+  return Number.isNaN(d.getTime()) ? String(utc) : libyaDayFmt.format(d)
+}
 
 
 /** Libya time ('2026-12-24T08:00' from a datetime-local box) → D1 UTC text, and back. Africa/Tripoli is UTC+2 with no summer time, but the offset is read from the time zone database anyway. */
