@@ -8,12 +8,14 @@ import { V } from '../views/layout'
 import { assetPath } from '../lib/assets'
 import { adminApi } from './admin-api'
 import { sumRows, sumFromRow, STATUSES, STATUS_EN, isStatus, trackUrl, updateMessage, waCustomer, LINK_DAYS, type Status } from '../lib/orders'
-import { Shell, libyaTime } from '../views/admin-shell'
+import { Shell, libyaDay, libyaTime } from '../views/admin-shell'
 import { r1Pages } from './admin-r1'
 import { r2Pages } from './admin-r2'
 import { r3Pages } from './admin-r3'
 import { r4Pages, OccasionsDue } from './admin-r4'
-import { askReviewMessage, onSwitch, reviewUrl } from '../lib/r3'
+import { onSwitch, reviewUrl } from '../lib/r3'
+import { askMessage, remindMessage, piecesOf, thumbsFor, REMIND_DAYS } from '../lib/r5'
+import { PeekThumb } from './admin-r5'
 
 type Vars = { admin: { id: number; email: string } }
 export const admin = new Hono<{ Bindings: Env; Variables: Vars }>()
@@ -320,7 +322,13 @@ admin.get('/orders/:id{[0-9]+}', async (c) => {
   const sends: Status[] = ['confirmed', 'out', 'delivered', 'cancelled']
   const reviewed = Number((rvRes.results[0] as { n: number } | undefined)?.n ?? 0)
   const linkOk = !!o.view_token && Date.parse(String(o.created_at).replace(' ', 'T') + 'Z') > Date.now() - LINK_DAYS * 86400000
-  const askMsg = askReviewMessage(lang, { name: String(o.name), number: String(o.number), link: reviewUrl(new URL(c.req.url).origin, lang, String(o.number), String(o.view_token)) })
+  const ask = { name: String(o.name), number: String(o.number), pieces: piecesOf(items as { name: string; is_gift: number; product_id: number }[]), link: reviewUrl(new URL(c.req.url).origin, lang, String(o.number), String(o.view_token)) }
+  const askMsg = askMessage(lang, ask), remindMsg = remindMessage(lang, ask)
+  const asked = o.review_asked_at ? String(o.review_asked_at) : '', reminded = o.review_reminded_at ? String(o.review_reminded_at) : ''
+  const askedDays = asked ? Math.floor((Date.now() - Date.parse(asked.replace(' ', 'T') + 'Z')) / 86400000) : 0
+  const canRemind = !!asked && !reminded && !reviewed && askedDays >= REMIND_DAYS
+  const thumbs = await thumbsFor(c.env.DB, items.map((i) => Number(i.product_id)))
+  const peek = (i: Record<string, string | number>) => <PeekThumb it={{ product_id: Number(i.product_id), name: String(i.name), brand: String(i.brand), code: String(i.code), price: Number(i.price), is_gift: Number(i.is_gift) }} img={thumbs.get(Number(i.product_id))} />
   return c.html(
     <Shell title={String(o.number)} nav="orders">
       <div class="a-head"><h1>Order {o.number} <span class={`tag st-${o.status}`}>{stLabel(o.status)}</span>{Number(o.paid) ? <span class="tag st-paid">Paid</span> : null}</h1><a class="a-btn" href="/admin/orders">All orders</a></div>
@@ -343,8 +351,8 @@ admin.get('/orders/:id{[0-9]+}', async (c) => {
           <h2>Items</h2>
           <table class="a-table"><tbody>{items.map((i) => {
             const was = sum && Number(i.orig_price) > Number(i.price) ? Number(i.orig_price) * Number(i.qty) : 0
-            if (Number(i.is_gift)) return <tr><td>{i.brand}</td><td dir="auto">{i.name}<br /><code>{i.code}</code></td><td>× {i.qty}</td><td class="num"><span class="tag ret">Free gift</span><br /><s class="a-muted">{fmtLyd(Number(i.orig_price))}</s></td></tr>
-            return <tr><td>{i.brand}</td><td dir="auto">{i.name}<br /><code>{i.code}</code>{i.flash_id ? <> <span class="tag">Flash deal</span></> : null}</td><td>× {i.qty}</td><td class="num">{fmtLyd(Number(i.price) * Number(i.qty))}{was ? <><br /><s class="a-muted">{fmtLyd(was)}</s></> : null}</td></tr>
+            if (Number(i.is_gift)) return <tr><td class="c-pv">{peek(i)}</td><td>{i.brand}</td><td dir="auto">{i.name}<br /><code>{i.code}</code></td><td>× {i.qty}</td><td class="num"><span class="tag ret">Free gift</span><br /><s class="a-muted">{fmtLyd(Number(i.orig_price))}</s></td></tr>
+            return <tr><td class="c-pv">{peek(i)}</td><td>{i.brand}</td><td dir="auto">{i.name}<br /><code>{i.code}</code>{i.flash_id ? <> <span class="tag">Flash deal</span></> : null}</td><td>× {i.qty}</td><td class="num">{fmtLyd(Number(i.price) * Number(i.qty))}{was ? <><br /><s class="a-muted">{fmtLyd(was)}</s></> : null}</td></tr>
           })}</tbody></table>
           {sum ? <dl class="a-dl">{sumRows({ lang: 'en', total: Number(o.total), sum }).map((r) => <><dt>{r.label}</dt><dd>{r.value}</dd></>)}{sum.area ? <><dt>Area</dt><dd dir="auto">{sum.area}</dd></> : null}</dl> : null}
           <p class="a-total">Total <b>{fmtLyd(Number(o.total))} LYD</b>{sum && sum.fee ? <span class="a-muted"> (incl. {fmtLyd(sum.fee)} delivery, cash to the driver)</span> : null}</p>
@@ -371,14 +379,19 @@ admin.get('/orders/:id{[0-9]+}', async (c) => {
           {status !== 'new' ? <details class="a-preview"><summary>Message for “{STATUS_EN[status]}”</summary><pre dir="auto">{msgFor(status)}</pre></details> : null}
         </div>
         <div class="a-card">
-          <h2>Ask for a review {reviewed ? <span class="tag ok">{reviewed} received</span> : null}</h2>
+          <h2>Ask for a review {reviewed ? <span class="tag ok">{reviewed} received</span> : null}<span data-ask-state>{reminded ? <span class="tag">Reminder sent {libyaDay(reminded)}</span> : asked ? <span class="tag">Asked {libyaDay(asked)}</span> : null}</span></h2>
           {!onSwitch(st, 'reviews_on') ? <p class="a-muted">Reviews are switched off. Turn them on in <a href="/admin/reviews">Reviews</a> to use this button.</p>
             : status !== 'delivered' ? <p class="a-muted">Available once the order is marked Delivered.</p>
             : !linkOk ? <p class="a-muted">This order is older than {LINK_DAYS} days, so its private link has expired.</p>
             : <>
-              <p class="a-muted">Opens WhatsApp with a short message and the customer’s own review link. Reviews sent from it are marked “Verified buyer”, and you approve them in <a href="/admin/reviews">Reviews</a> before they show.</p>
-              <div class="a-sends"><a class="a-btn p" href={waCustomer(String(o.phone), askMsg)} target="_blank" rel="noopener">Ask for a review</a></div>
+              <p class="a-muted">Opens WhatsApp with a short message that names the piece, asks for 1 to 3 photos and has the customer’s own review link. The order is marked “Asked” at the same time. Reviews sent from it are marked “Verified buyer”, and you approve them in <a href="/admin/reviews">Reviews</a> before they show.</p>
+              <div class="a-sends">
+                {canRemind ? <a class="a-btn p" href={waCustomer(String(o.phone), remindMsg)} target="_blank" rel="noopener" data-ask={`${o.id}:remind`}>Send gentle reminder</a> : null}
+                <a class={`a-btn${asked ? '' : ' p'}`} href={waCustomer(String(o.phone), askMsg)} target="_blank" rel="noopener" data-ask={`${o.id}:ask`}>{asked ? 'Ask again' : 'Ask for a review'}</a>
+              </div>
+              {asked && !reminded && !reviewed && !canRemind ? <p class="a-muted">If no review comes, a “Send gentle reminder” button shows here {REMIND_DAYS} days after asking (and in Reviews → Ready to ask). Only one reminder.</p> : null}
               <details class="a-preview"><summary>Message</summary><pre dir="auto">{askMsg}</pre></details>
+              {canRemind ? <details class="a-preview"><summary>Reminder message</summary><pre dir="auto">{remindMsg}</pre></details> : null}
             </>}
         </div>
       </div>

@@ -9,6 +9,12 @@ export const libyaTime = (utc: string | number) => {
   const d = new Date(String(utc).replace(' ', 'T') + 'Z')
   return Number.isNaN(d.getTime()) ? String(utc) : libyaFmt.format(d)
 }
+/** Just the day, in Libya time: '5 Dec' (the same as the admin script writes after a tap). */
+const libyaDayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Tripoli', day: 'numeric', month: 'short' })
+export const libyaDay = (utc: string | number) => {
+  const d = new Date(String(utc).replace(' ', 'T') + 'Z')
+  return Number.isNaN(d.getTime()) ? String(utc) : libyaDayFmt.format(d)
+}
 
 
 /** Libya time ('2026-12-24T08:00' from a datetime-local box) → D1 UTC text, and back. Africa/Tripoli is UTC+2 with no summer time, but the offset is read from the time zone database anyway. */
@@ -53,7 +59,7 @@ export const Shell = ({ title, children, nav }: { title: string; children: Child
             <a href="/admin/codes" class={nav === 'codes' ? 'on' : ''}>Discount codes</a>
             <a href="/admin/calendar" class={nav === 'calendar' ? 'on' : ''}>Calendar</a>
             <a href="/admin/delivery" class={nav === 'delivery' ? 'on' : ''}>Delivery</a>
-            <a href="/admin/reviews" class={nav === 'reviews' ? 'on' : ''}>Reviews</a>
+            <a href="/admin/reviews" class={nav === 'reviews' ? 'on' : ''} data-rv-count>Reviews</a>
             <a href="/admin/waitlist" class={nav === 'waitlist' ? 'on' : ''}>Waiting list</a>
             <a href="/admin/trust" class={nav === 'trust' ? 'on' : ''}>Trust page</a>
             <a href="/admin/settings" class={nav === 'settings' ? 'on' : ''}>Settings</a>

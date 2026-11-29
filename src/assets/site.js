@@ -124,7 +124,7 @@
   function giftLine(d, img) {
     if (!d.gift) return '';
     return img
-      ? '<div class="line gift">' + (d.gift.image ? '<img src="' + esc(d.gift.image) + '" alt="" loading="lazy">' : '<span></span>') + '<div><span class="bd">🎁 ' + esc(T.giftW) + '</span><div class="nm">' + esc(d.gift.name) + '</div></div><span class="price sale">' + esc(T.delFree) + ' <s>' + money(d.gift.orig) + '</s></span></div>'
+      ? '<div class="line gift">' + (d.gift.image ? '<img src="' + esc(d.gift.image) + '" alt="" loading="lazy">' : '<span></span>') + '<div><span class="bd">🎁 ' + esc(T.giftW) + '</span><div class="nm"><bdi>' + esc(d.gift.name) + '</bdi></div></div><span class="price sale">' + esc(T.delFree) + ' <s>' + money(d.gift.orig) + '</s></span></div>'
       : '<div class="r-gift"><span><bdi>🎁 ' + esc(d.gift.name) + '</bdi></span><span>' + esc(T.giftW) + '</span></div>';
   }
   function renderCart() {
@@ -139,7 +139,7 @@
       keep.forEach(function (i) {
         var it = byId[i.id];
         html += '<div class="line"><a href="/' + lang + '/p/' + it.id + '"><img src="' + esc(it.image) + '" alt="" loading="lazy"></a><div><span class="bd">' + esc(it.brand) +
-          '</span><div class="nm">' + esc(it.name) + '</div>' + (it.inStock
+          '</span><div class="nm"><bdi>' + esc(it.name) + '</bdi></div>' + (it.inStock
             ? '<span class="qty"><button type="button" data-q="' + it.id + ':-1" aria-label="−">−</button><span>' + i.qty + '</span><button type="button" data-q="' + it.id + ':1" aria-label="+">+</button></span>'
             : '<span class="soldout">' + esc(T.out) + '</span>') +
           ' <button class="linkbtn" type="button" data-rm="' + it.id + '">' + esc(T.remove) + '</button></div>' + (it.inStock ? lineHtml(it) : '<span class="price muted">—</span>') + '</div>';
@@ -302,10 +302,19 @@
   var cds = $$('[data-cd]');
   if (cds.length) {
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    var reloadAt = function (target) {
+      // the offer just ended (or a coming-soon offer just started): show the new prices once, never in a loop
+      var k = 'sl_cd_' + target;
+      try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (err) { return; }
+      setTimeout(function () { location.reload(); }, 3000);
+    };
     var tick = function () {
       var now = Date.now();
       cds.forEach(function (el) {
-        var left = Math.max(0, Math.floor((Date.parse(el.getAttribute('data-cd')) - now) / 1000));
+        var target = el.getAttribute('data-cd');
+        var left = Math.max(0, Math.floor((Date.parse(target) - now) / 1000));
+        if (left > 0) el.setAttribute('data-live', '1');
+        else if (el.getAttribute('data-live') === '1') { el.removeAttribute('data-live'); reloadAt(target); }
         var d = Math.floor(left / 86400), h = Math.floor(left % 86400 / 3600), m = Math.floor(left % 3600 / 60), s = left % 60;
         if (el.hasAttribute('data-txt')) { el.textContent = two(d * 24 + h) + ':' + two(m) + ':' + two(s); return; }
         var set = function (f, v) { var b = el.querySelector('[data-f="' + f + '"]'); if (b) b.textContent = two(v); };
@@ -428,6 +437,10 @@
     ar: { rating: 'اختر عدد النجوم', photo: 'لم نقدر نقرأ هذه الصورة. جرّب صورة أخرى.', done: 'وصلنا رأيك من قبل، شكراً لك!', back: 'رجعت متوفرة! نحدّث الصفحة…', sending: 'جاري الإرسال…', many: 'محاولات كثيرة. حاول بعد ساعة.' },
     en: { rating: 'Choose the number of stars', photo: 'We could not read this photo. Try another one.', done: 'We already have your review, thank you!', back: 'It is back in stock! Refreshing…', sending: 'Sending…', many: 'Too many tries. Please try again in an hour.' },
   }[lang];
+  var R5 = {
+    ar: { max: 'حتى 3 صور فقط', next: function (n) { return 'شكراً لك 🤍 القطعة التالية: \u2068' + n + '\u2069'; }, close: 'إغلاق', prev: 'الصورة السابقة', nxt: 'الصورة التالية', photos: 'صور من الزبائن', of: ' من ', reading: 'نجهّز الصورة…' },
+    en: { max: 'Up to 3 photos only', next: function (n) { return 'Thank you 🤍 Next: \u2068' + n + '\u2069'; }, close: 'Close', prev: 'Previous photo', nxt: 'Next photo', photos: 'Customer photos', of: ' of ', reading: 'Preparing the photo…' },
+  }[lang];
   /** Resizes a photo in the browser (at most 1600 px) and re-encodes it, which also drops hidden data such as location. */
   function shrinkPhoto(file) {
     return new Promise(function (res, rej) {
@@ -443,7 +456,8 @@
       img.src = url;
     });
   }
-  function r3Form(form, send) {
+  function r3Form(form, send, hooks) {
+    hooks = hooks || {};
     var err = $('[data-form-err]', form), btn = $('button[type="submit"]', form);
     var show = function (msg, field) {
       err.textContent = msg || ''; err.hidden = !msg;
@@ -460,12 +474,15 @@
       btn.disabled = true; var label = btn.textContent; btn.textContent = R3.sending;
       ready.then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (r.ok) { $$('.field, .wl-h, .wl-row, button[type="submit"], small.muted', form).forEach(function (x) { x.hidden = true; }); $('[data-ok]', form).hidden = false; return; }
+          if (r.ok && hooks.ok && hooks.ok(d)) return;
+          if (r.ok) { $$('.field, .wl-h, .wl-row, button[type="submit"], small.muted, [data-next-note]', form).forEach(function (x) { x.hidden = true; }); $('[data-ok]', form).hidden = false; return; }
+          if (hooks.fail && hooks.fail(r, d, show)) return;
           var f = (d.fields || [])[0];
           if (r.status === 429) show(R3.many);
           else if (d.error === 'done') show(R3.done);
           else if (d.error === 'gone') { var g = $('[data-form-err]', form); show(g.getAttribute('data-gone') || T.err); }
           else if (d.error === 'in_stock') { show(R3.back); setTimeout(function () { location.reload(); }, 1200); }
+          else if (d.error === 'photos') show(R5.max);
           else if (d.error === 'photo' || r.status === 413) show(R3.photo, 'photo');
           else if (f === 'name') show(T.errName, 'name');
           else if (f === 'phone') show(T.errPhone, 'phone');
@@ -491,22 +508,181 @@
       return fetch('/api/remind', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ offer_id: Number(form.getAttribute('data-remind')), name: name, phone: phone, lang: lang, website: F.website.value }) });
     });
   });
+  /**
+   * Up to 3 photos in square boxes: each is made smaller on the phone as soon as it is picked (which also removes hidden
+   * data such as location), shows straight away, and can be removed with ×. Several can be picked at once.
+   */
+  function photoBoxes(form, show) {
+    // pics keeps the customer's order: a photo still being prepared holds its box ({wait: true}) until it is ready
+    var wrap = $('[data-photo-boxes]', form), boxes = wrap ? $$('[data-box]', wrap) : [], pics = [];
+    if (!wrap) return null;
+    var waiting = function () { return pics.some(function (p) { return p.wait; }); };
+    var draw = function () {
+      boxes.forEach(function (box, i) {
+        var p = pics[i], img = $('img', box), add = $('.phb-add', box), x = $('[data-photo-x]', box);
+        box.classList.remove('bad');
+        box.classList.toggle('on', !!p && !p.wait); box.classList.toggle('wait', !!p && !!p.wait); box.classList.toggle('next', !p && i === pics.length);
+        if (p && p.url) { if (!img) { img = document.createElement('img'); img.alt = ''; box.insertBefore(img, add); } if (img.src !== p.url) img.src = p.url; }
+        else if (img) img.remove();
+        add.hidden = !!p; x.hidden = !p || !!p.wait;
+      });
+      wrap.classList.toggle('busy', waiting());
+    };
+    var addFiles = function (files) {
+      files = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type) || !f.type; });
+      var room = boxes.length - pics.length;
+      if (files.length > room) { show(R5.max); files = files.slice(0, Math.max(room, 0)); }
+      var slots = files.map(function () { var s = { wait: true }; pics.push(s); return s; });
+      draw();
+      return Promise.all(files.map(function (f, k) {
+        var s = slots[k];
+        return shrinkPhoto(f).then(function (b) { s.blob = b; s.url = URL.createObjectURL(b); s.wait = false; }, function () { var i = pics.indexOf(s); if (i >= 0) pics.splice(i, 1); show(R3.photo); })
+          .then(draw);
+      }));
+    };
+    wrap.addEventListener('change', function (e) {
+      var inp = e.target.closest('[data-photo-in]');
+      if (!inp) return;
+      show(''); addFiles(inp.files); inp.value = '';
+    });
+    wrap.addEventListener('click', function (e) {
+      var x = e.target.closest('[data-photo-x]');
+      if (!x) return;
+      var i = boxes.indexOf(x.closest('[data-box]'));
+      if (pics[i] && !pics[i].wait) { URL.revokeObjectURL(pics[i].url); pics.splice(i, 1); draw(); var nx = $('[data-photo-in]', boxes[Math.min(pics.length, boxes.length - 1)]); if (nx) nx.focus(); }
+    });
+    draw();
+    return {
+      ready: function () { return !waiting(); },
+      append: function (fd) { pics.forEach(function (p, i) { if (p.blob) fd.append('photo', p.blob, 'photo' + (i + 1) + (p.blob.type === 'image/webp' ? '.webp' : '.jpg')); }); },
+      bad: function (n) { var b = boxes[n]; if (b) { b.classList.add('bad'); var x = $('[data-photo-x]', b); if (x) x.focus(); } },
+      reset: function () { pics.forEach(function (p) { if (p.url) URL.revokeObjectURL(p.url); }); pics = []; draw(); },
+    };
+  }
   $$('[data-review-form]').forEach(function (form) {
+    var showErr = function (m) { var e = $('[data-form-err]', form); e.textContent = m || ''; e.hidden = !m; };
+    var boxes = photoBoxes(form, showErr), note = $('[data-next-note]', form);
+    // on the customer's own review page: after one piece, go straight to the next one
+    var nextPiece = function () {
+      var cur = $('input[name="product_id"]:checked', form);
+      if (!cur || cur.type !== 'radio') return false;
+      cur.checked = false; cur.disabled = true; cur.closest('.pc').classList.add('done');
+      var next = $$('input[name="product_id"]', form).filter(function (x) { return !x.disabled && x.value !== ''; })[0];
+      if (!next) return false;
+      next.checked = true;
+      $$('input[name="rating"]', form).forEach(function (x) { x.checked = false; });
+      if (form.elements.text) form.elements.text.value = '';
+      if (boxes) boxes.reset();
+      if (note) { note.textContent = R5.next(next.getAttribute('data-pc-name') || ''); note.hidden = false; }
+      var top = form.getBoundingClientRect().top + window.pageYOffset - 80;
+      window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
+      return true;
+    };
+    form.addEventListener('change', function (e) { if (e.target.name === 'product_id' && note) note.hidden = true; });
     r3Form(form, function (show) {
       var F = form.elements, rated = $('input[name="rating"]:checked', form);
       if (!rated) { show(R3.rating); return null; }
       if (!F.name.value.trim()) { show(T.errName, 'name'); return null; }
       if (F.phone && F.phone.value.trim() && !libyanPhone(F.phone.value)) { show(T.errPhone, 'phone'); return null; }
-      var file = F.photo.files && F.photo.files[0];
+      if (boxes && !boxes.ready()) { show(R5.reading); return null; }
       var fd = new FormData();
       $$('input, select, textarea', form).forEach(function (el) {
         if (!el.name || el.type === 'file' || ((el.type === 'radio' || el.type === 'checkbox') && !el.checked)) return;
         fd.append(el.name, el.name === 'phone' ? libyanPhone(el.value) : el.value);
       });
-      var go = function () { return fetch('/api/reviews', { method: 'POST', body: fd }); };
-      if (!file) return go();
-      return shrinkPhoto(file).then(function (b) { fd.append('photo', b, b.type === 'image/webp' ? 'photo.webp' : 'photo.jpg'); return go(); }, function () { throw new Error('photo'); });
+      if (boxes) boxes.append(fd);
+      return fetch('/api/reviews', { method: 'POST', body: fd });
+    }, {
+      ok: function () { return nextPiece(); },
+      fail: function (r, d, show) {
+        if (d.error === 'done' && nextPiece()) return true; // this piece was already reviewed: move on
+        if (d.error === 'photo' && boxes && typeof d.n === 'number') { boxes.bad(d.n); show(R3.photo); return true; }
+        return false;
+      },
     });
+  });
+
+  /* ---------- Release 5: customer photos, full screen, swipe between them ---------- */
+  function photoViewer(list, start, opener) {
+    var v = document.createElement('div'), i0 = Math.max(0, Math.min(start, list.length - 1)), pushed = false, closed = false;
+    v.className = 'rvv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', R5.photos);
+    v.innerHTML = '<div class="rvv-track" dir="ltr"></div><button type="button" class="rvv-x"></button>' +
+      (list.length > 1 ? '<button type="button" class="rvv-a rvv-p">‹</button><button type="button" class="rvv-a rvv-n">›</button><p class="rvv-c"></p>' : '');
+    var track = $('.rvv-track', v), count = $('.rvv-c', v);
+    $('.rvv-x', v).setAttribute('aria-label', R5.close); $('.rvv-x', v).textContent = '×';
+    if (count) { $('.rvv-p', v).setAttribute('aria-label', R5.prev); $('.rvv-n', v).setAttribute('aria-label', R5.nxt); }
+    list.forEach(function (it, i) {
+      var f = document.createElement('figure'), img = document.createElement('img'), cap = document.createElement('figcaption');
+      f.className = 'rvv-s'; img.alt = it.by || ''; img.decoding = 'async'; if (Math.abs(i - i0) > 1) img.loading = 'lazy'; img.src = it.u;
+      cap.setAttribute('dir', 'auto');
+      var st = document.createElement('span'); st.className = 'rvv-st'; st.textContent = '★★★★★'.slice(0, it.stars) + '☆☆☆☆☆'.slice(0, 5 - it.stars);
+      var by = document.createElement('b'); by.textContent = it.by;
+      cap.appendChild(st); cap.appendChild(by);
+      if (it.piece) { var pc = document.createElement('span'); pc.className = 'rvv-pc'; pc.textContent = it.piece; cap.appendChild(pc); }
+      if (it.text) { var tx = document.createElement('q'); tx.textContent = it.text; cap.appendChild(tx); }
+      f.appendChild(img); f.appendChild(cap); track.appendChild(f);
+    });
+    var at = function () { return Math.round(track.scrollLeft / Math.max(track.clientWidth, 1)); };
+    var go = function (i, smooth) { track.scrollTo({ left: Math.max(0, Math.min(i, list.length - 1)) * track.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); };
+    var mark = function () { if (count) count.textContent = (at() + 1) + R5.of + list.length; };
+    var raf = 0;
+    track.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(function () { raf = 0; mark(); }); }, { passive: true });
+    var cleanup = function () {
+      if (closed) return; closed = true;
+      v.remove(); document.documentElement.classList.remove('rvv-open');
+      document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); window.removeEventListener('resize', onSize);
+      if (opener && opener.focus) opener.focus({ preventScroll: true });
+    };
+    var close = function () { if (pushed) { pushed = false; history.back(); } else cleanup(); };
+    var onPop = function () { pushed = false; cleanup(); };
+    var onKey = function (e) {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') go(at() + 1, true);
+      else if (e.key === 'ArrowLeft') go(at() - 1, true);
+      else if (e.key === 'Tab') { // keep the keyboard inside the viewer
+        var b = [].slice.call(v.querySelectorAll('button')), k = b.indexOf(document.activeElement);
+        e.preventDefault(); b[(k + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus();
+      }
+    };
+    var onSize = function () { go(at()); };
+    v.addEventListener('click', function (e) {
+      if (e.target.closest('.rvv-x') || e.target === v || e.target.classList.contains('rvv-s')) close();
+      else if (e.target.closest('.rvv-p')) go(at() - 1, true);
+      else if (e.target.closest('.rvv-n')) go(at() + 1, true);
+    });
+    // swipe down to close (sideways swipes move between photos)
+    var y0 = null, x0 = 0, dy = 0;
+    v.addEventListener('touchstart', function (e) { if (e.touches.length === 1) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; } else y0 = null; }, { passive: true });
+    v.addEventListener('touchmove', function (e) {
+      if (y0 === null) return;
+      var ny = e.touches[0].clientY - y0, nx = Math.abs(e.touches[0].clientX - x0);
+      if (ny > 12 && ny > nx * 1.4) { dy = ny; track.style.transition = 'none'; track.style.transform = 'translateY(' + dy + 'px)'; v.style.backgroundColor = 'rgba(30,22,25,' + Math.max(0.35, 0.94 - dy / 500) + ')'; }
+    }, { passive: true });
+    v.addEventListener('touchend', function () {
+      if (y0 === null) return; y0 = null;
+      track.style.transition = '';
+      if (dy > 110) close(); else { track.style.transform = ''; v.style.backgroundColor = ''; }
+      dy = 0;
+    });
+    document.documentElement.classList.add('rvv-open');
+    document.body.appendChild(v);
+    go(i0); mark();
+    try { history.pushState({ rvv: 1 }, ''); pushed = true; } catch (x) { pushed = false; }
+    window.addEventListener('popstate', onPop); document.addEventListener('keydown', onKey); window.addEventListener('resize', onSize);
+    $('.rvv-x', v).focus({ preventScroll: true });
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-rvp]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    var group = a.closest('[data-rvp-group]') || document, seen = {}, list = [];
+    $$('a[data-rvp]', group).forEach(function (x) {
+      var u = x.getAttribute('href');
+      if (seen[u] !== undefined) return;
+      seen[u] = list.length;
+      list.push({ u: u, stars: Math.max(0, Math.min(5, Number(x.getAttribute('data-rvp-stars')) || 0)), by: x.getAttribute('data-rvp-by') || '', text: x.getAttribute('data-rvp-text') || '', piece: x.getAttribute('data-rvp-piece') || '' });
+    });
+    photoViewer(list, seen[a.getAttribute('href')] || 0, a);
   });
 
   /* ---------- broken photos: hide the broken icon, keep the soft background ---------- */
