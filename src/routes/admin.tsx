@@ -180,6 +180,7 @@ admin.get('/', async (c) => {
             })}
           </tbody>
         </table>
+        {results.length ? null : <p class="a-muted">{show === 'deleted' ? 'No deleted products.' : q || brand || show ? 'No products match this filter.' : 'No products yet.'}</p>}
       </div>
     </Shell>,
   )
@@ -278,12 +279,12 @@ admin.get('/orders', async (c) => {
       </div>
       <div class="a-table-wrap">
         <table class="a-table a-olist">
-          <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>City</th><th>Items</th><th>Total</th><th>Payment</th><th>Sent via</th><th>Status</th></tr></thead>
+          <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>City</th><th>Items</th><th>Total</th><th>Payment</th><th class="c-ch">Sent via</th><th>Status</th></tr></thead>
           <tbody>
             {results.map((o) => (
               <tr>
                 <td class="c-no"><a href={`/admin/orders/${o.id}`}><b>{o.number}</b></a></td>
-                <td class="c-date">{libyaTime(o.created_at)}</td>
+                <td class="c-date">{(() => { const [d, h] = libyaTime(o.created_at).split(', '); return <>{d}<span class="c-t">{h}</span></> })()}</td>
                 <td class="c-cust"><bdi>{o.name}</bdi>{Number(o.prev) > 0 ? <span class="tag ret">Returning</span> : null}<br /><a class="a-muted" dir="ltr" href={`/admin/customers/${o.phone}`}>{o.phone}</a></td>
                 <td class="c-city"><bdi>{o.city}</bdi></td>
                 <td class="c-items">{o.items}<span class="a-ph">{Number(o.items) === 1 ? ' item' : ' items'}</span></td>
@@ -351,8 +352,8 @@ admin.get('/orders/:id{[0-9]+}', async (c) => {
           <h2>Items</h2>
           <table class="a-table"><tbody>{items.map((i) => {
             const was = sum && Number(i.orig_price) > Number(i.price) ? Number(i.orig_price) * Number(i.qty) : 0
-            if (Number(i.is_gift)) return <tr><td class="c-pv">{peek(i)}</td><td>{i.brand}</td><td dir="auto">{i.name}<br /><code>{i.code}</code></td><td>× {i.qty}</td><td class="num"><span class="tag ret">Free gift</span><br /><s class="a-muted">{fmtLyd(Number(i.orig_price))}</s></td></tr>
-            return <tr><td class="c-pv">{peek(i)}</td><td>{i.brand}</td><td dir="auto">{i.name}<br /><code>{i.code}</code>{i.flash_id ? <> <span class="tag">Flash deal</span></> : null}</td><td>× {i.qty}</td><td class="num">{fmtLyd(Number(i.price) * Number(i.qty))}{was ? <><br /><s class="a-muted">{fmtLyd(was)}</s></> : null}</td></tr>
+            if (Number(i.is_gift)) return <tr><td class="c-pv">{peek(i)}</td><td class="c-it"><small>{i.brand}</small><span dir="auto">{i.name}</span><code>{i.code}</code></td><td class="c-q">× {i.qty}</td><td class="num"><span class="tag ret">Free gift</span><br /><s class="a-muted">{fmtLyd(Number(i.orig_price))}</s></td></tr>
+            return <tr><td class="c-pv">{peek(i)}</td><td class="c-it"><small>{i.brand}</small><span dir="auto">{i.name}</span><code>{i.code}</code>{i.flash_id ? <> <span class="tag">Flash deal</span></> : null}</td><td class="c-q">× {i.qty}</td><td class="num">{fmtLyd(Number(i.price) * Number(i.qty))}{was ? <><br /><s class="a-muted">{fmtLyd(was)}</s></> : null}</td></tr>
           })}</tbody></table>
           {sum ? <dl class="a-dl">{sumRows({ lang: 'en', total: Number(o.total), sum }).map((r) => <><dt>{r.label}</dt><dd>{r.value}</dd></>)}{sum.area ? <><dt>Area</dt><dd dir="auto">{sum.area}</dd></> : null}</dl> : null}
           <p class="a-total">Total <b>{fmtLyd(Number(o.total))} LYD</b>{sum && sum.fee ? <span class="a-muted"> (incl. {fmtLyd(sum.fee)} delivery, cash to the driver)</span> : null}</p>

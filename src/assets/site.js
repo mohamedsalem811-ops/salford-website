@@ -3,7 +3,7 @@
   'use strict';
   var lang = document.body.getAttribute('data-lang') === 'en' ? 'en' : 'ar';
   var T = {
-    ar: { added: 'تمت الإضافة للسلة', remove: 'حذف', items: 'المنتجات', delivery: 'التوصيل', byCity: 'حسب المدينة', total: 'المجموع',
+    ar: { added: 'تمت الإضافة للسلة', remove: 'حذف', less: 'إنقاص الكمية', more: 'زيادة الكمية', items: 'المنتجات', delivery: 'التوصيل', byCity: 'حسب المدينة', total: 'المجموع',
       cont: 'كمّل طلبيتك', empty: 'سلتك فاضية. شوف الجديد وابدأ التسوق.', shop: 'تسوّق الآن', note: 'نؤكد معك السعر والتوفر قبل إرسال الطلبية.',
       cur: 'د.ل', out: 'غير متوفر حالياً', errName: 'اكتب اسمك', errPhone: 'اكتب رقم هاتف ليبي صحيح، مثل 0912345678', errCity: 'اكتب مدينتك',
       err: 'صار خطأ، حاول مرة ثانية', tooMany: 'أرسلت طلبيات كثيرة. حاول بعد ساعة أو راسلنا مباشرة.', unavailable: 'المنتجات في سلتك لم تعد متوفرة.',
@@ -19,7 +19,7 @@
       tierTop: function (p) { return 'حصلت على أعلى خصم: ' + p + '%'; },
       giftMore: function (x, n) { return 'أضف ' + x + ' د.ل وتحصل على هدية مجانية: ' + n; }, giftYes: 'هدية مجانية مع طلبيتك', giftW: 'هدية مجانية',
       flashShort: function (n) { return 'بقي ' + n + ' فقط بسعر العرض الخاطف، فحسبنا القطعة بسعرها العادي. قلّل الكمية إلى ' + n + ' لتحصل على سعر العرض'; } },
-    en: { added: 'Added to cart', remove: 'Remove', items: 'Items', delivery: 'Delivery', byCity: 'Depends on city', total: 'Total',
+    en: { added: 'Added to cart', remove: 'Remove', less: 'One less', more: 'One more', items: 'Items', delivery: 'Delivery', byCity: 'Depends on city', total: 'Total',
       cont: 'Continue', empty: 'Your cart is empty. Have a look at what’s new.', shop: 'Shop now', note: 'We confirm price and availability with you before sending.',
       cur: 'LYD', out: 'Out of stock', errName: 'Enter your name', errPhone: 'Enter a valid Libyan phone number, e.g. 0912345678', errCity: 'Enter your city',
       err: 'Something went wrong, please try again', tooMany: 'Too many orders. Try again in an hour or message us directly.', unavailable: 'The items in your cart are no longer available.',
@@ -138,9 +138,9 @@
       var html = '';
       keep.forEach(function (i) {
         var it = byId[i.id];
-        html += '<div class="line"><a href="/' + lang + '/p/' + it.id + '"><img src="' + esc(it.image) + '" alt="" loading="lazy"></a><div><span class="bd">' + esc(it.brand) +
+        html += '<div class="line"><a href="/' + lang + '/p/' + it.id + '" aria-label="' + esc(it.name) + '"><img src="' + esc(it.image) + '" alt="" loading="lazy"></a><div><span class="bd">' + esc(it.brand) +
           '</span><div class="nm"><bdi>' + esc(it.name) + '</bdi></div>' + (it.inStock
-            ? '<span class="qty"><button type="button" data-q="' + it.id + ':-1" aria-label="−">−</button><span>' + i.qty + '</span><button type="button" data-q="' + it.id + ':1" aria-label="+">+</button></span>'
+            ? '<span class="qty"><button type="button" data-q="' + it.id + ':-1" aria-label="' + esc(T.less) + '">−</button><span>' + i.qty + '</span><button type="button" data-q="' + it.id + ':1" aria-label="' + esc(T.more) + '">+</button></span>'
             : '<span class="soldout">' + esc(T.out) + '</span>') +
           ' <button class="linkbtn" type="button" data-rm="' + it.id + '">' + esc(T.remove) + '</button></div>' + (it.inStock ? lineHtml(it) : '<span class="price muted">—</span>') + '</div>';
       });
@@ -392,6 +392,10 @@
   var track = $('[data-gallery]');
   if (track) {
     var thumbs = $$('.g-thumb');
+    // fit the frame to the first photo once it has loaded (between 3:4 and 1:1)
+    var first = track.firstElementChild && $('img.pimg', track.firstElementChild);
+    var fit = function () { if (!first.naturalWidth) return; var r = Math.min(1, Math.max(0.75, first.naturalWidth / first.naturalHeight)); track.style.setProperty('--ga', r.toFixed(3)); };
+    if (first) { if (first.complete) fit(); else first.addEventListener('load', fit); }
     var go = function (i) { var item = track.children[i]; if (item) track.scrollTo({ left: item.offsetLeft - track.offsetLeft, behavior: 'smooth' }); };
     thumbs.forEach(function (t) { t.addEventListener('click', function () { go(Number(t.getAttribute('data-goto'))); }); });
     var onScroll = function () {

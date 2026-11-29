@@ -54,23 +54,23 @@ r1Pages.get('/offers', async (c) => {
       <p class="a-muted">One offer runs at a time: the newest switched-on offer whose dates cover now. It starts and ends by itself at the times you set (Libya time).
         Products with their own crossed-out price, and products ticked “Never discount”, are never discounted.</p>
       {results.length ? (
-        <div class="a-table-wrap"><table class="a-table">
+        <div class="a-table-wrap"><table class="a-table a-stack">
           <thead><tr><th>Offer</th><th>Look</th><th>Discount</th><th>Starts</th><th>Ends</th><th>Status</th><th></th></tr></thead>
           <tbody>{results.map((o) => {
             const [st, cls] = offerStatus(o, results)
             return (
               <tr>
                 <td><a href={`/admin/offers/${o.id}`}><b dir="auto">{o.name_en || o.name_ar || lookOf(o.template).occasion.en}</b></a></td>
-                <td>{lookOf(o.template).occasion.en}</td>
-                <td class="num">{o.kind === 'tiers' ? `up to ${o.percent}% (levels)` : o.kind === 'none' ? 'Extras only' : `${o.percent}%`}
+                <td data-l="Look">{lookOf(o.template).occasion.en}</td>
+                <td class="num" data-l="Discount">{o.kind === 'tiers' ? `up to ${o.percent}% (levels)` : o.kind === 'none' ? 'Extras only' : `${o.percent}%`}
                   {o.free_delivery ? <span class="tag">free delivery</span> : null}
                   {(o as Offer & { nflash: number }).nflash ? <span class="tag">{(o as Offer & { nflash: number }).nflash} flash</span> : null}
                   {o.gift_product_id ? <span class="tag">gift</span> : null}
                   {o.teaser_days ? <span class="tag">coming soon</span> : null}
                   {o.early_hours ? <span class="tag">early access</span> : null}</td>
-                <td class="num">{when(o.starts_at)}</td>
-                <td class="num">{when(o.ends_at)}</td>
-                <td><span class={`tag ${cls}`}>{st}</span></td>
+                <td class="num" data-l="Starts">{when(o.starts_at)}</td>
+                <td class="num" data-l="Ends">{when(o.ends_at)}</td>
+                <td data-l="Status"><span class={`tag ${cls}`}>{st}</span></td>
                 <td class="a-btns"><a class="a-btn sm" href={`/ar/?offer_preview=${o.id}`} target="_blank" rel="noopener">Preview ↗</a><a class="a-btn sm" href={`/admin/offers/${o.id}/report`}>Report</a></td>
               </tr>
             )
@@ -414,21 +414,21 @@ r1Pages.get('/codes', async (c) => {
         An order gets one saving only: the offer or the code, whichever is better for the customer. A use counts when an order is placed and stops counting if you cancel the order.</p>
       {results.length ? (
         <>
-          <div class="a-table-wrap"><table class="a-table">
+          <div class="a-table-wrap"><table class="a-table a-stack">
             <thead><tr><th>Code</th><th>Owner</th><th>Discount</th><th>Valid</th><th>Uses</th><th>Delivered orders</th><th>Delivered sales</th><th>Commission</th><th>Status</th></tr></thead>
             <tbody>{results.map((k) => {
               const [st, cls] = codeStatus(k)
               return (
                 <tr>
                   <td><a href={`/admin/codes/${k.id}`}><b><code>{k.code}</code></b></a></td>
-                  <td dir="auto">{k.owner || '—'}</td>
-                  <td class="num">{codeValue(k)}{k.min_total ? <><br /><span class="a-muted">from {fmtLyd(k.min_total)} LYD</span></> : null}</td>
-                  <td class="num">{k.starts_at || k.ends_at ? <>{when(k.starts_at)}<br />→ {when(k.ends_at)}</> : 'Always'}</td>
-                  <td class="num">{k.uses}{k.max_uses ? ` / ${k.max_uses}` : ''}</td>
-                  <td class="num">{k.delivered}</td>
-                  <td class="num">{fmtLyd(k.sales)} LYD</td>
-                  <td class="num">{k.commission_pct ? <>{fmtLyd(Math.round((k.sales * k.commission_pct) / 100))} LYD<br /><span class="a-muted">{k.commission_pct}%</span></> : '—'}</td>
-                  <td><span class={`tag ${cls}`}>{st}</span></td>
+                  <td dir="auto" data-l="Owner">{k.owner || '—'}</td>
+                  <td class="num" data-l="Discount">{codeValue(k)}{k.min_total ? <><br /><span class="a-muted">from {fmtLyd(k.min_total)} LYD</span></> : null}</td>
+                  <td class="num" data-l="Valid">{k.starts_at || k.ends_at ? <>{when(k.starts_at)}<br />→ {when(k.ends_at)}</> : 'Always'}</td>
+                  <td class="num" data-l="Uses">{k.uses}{k.max_uses ? ` / ${k.max_uses}` : ''}</td>
+                  <td class="num" data-l="Delivered orders">{k.delivered}</td>
+                  <td class="num" data-l="Delivered sales">{fmtLyd(k.sales)} LYD</td>
+                  <td class="num" data-l="Commission">{k.commission_pct ? <>{fmtLyd(Math.round((k.sales * k.commission_pct) / 100))} LYD<br /><span class="a-muted">{k.commission_pct}%</span></> : '—'}</td>
+                  <td data-l="Status"><span class={`tag ${cls}`}>{st}</span></td>
                 </tr>
               )
             })}</tbody>
@@ -593,7 +593,7 @@ r1Pages.get('/delivery', async (c) => {
                       <td><input name={`a${a.id}_price`} type="number" min="0" step="any" value={lyd(a.price)} placeholder="chat" data-price class="d-num" aria-label="Price (LYD)" /></td>
                       <td><input name={`a${a.id}_time_ar`} dir="rtl" value={a.time_ar} data-time-ar aria-label="Time (Arabic)" /></td>
                       <td><input name={`a${a.id}_time_en`} value={a.time_en} data-time-en aria-label="Time (English)" /></td>
-                      <td><input type="checkbox" name={`a${a.id}_enabled`} checked={!!a.enabled} aria-label="Shown" /></td>
+                      <td><label class="d-on"><input type="checkbox" name={`a${a.id}_enabled`} checked={!!a.enabled} aria-label="Shown" /></label></td>
                       <td><button class="a-btn sm danger" type="button" data-del-area={a.id} aria-label="Delete area">✕</button></td>
                     </tr>
                   ))}</tbody>

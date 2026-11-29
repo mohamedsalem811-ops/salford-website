@@ -218,7 +218,7 @@ r4Pages.get('/offers/:id{[0-9]+}/report', async (c) => {
   ])
   const k = cur!, p = prev!
   const live = k.n - k.cancelled, plive = p.n - p.cancelled
-  const avg = live ? Math.round(k.revenue / live) : 0, pavg = plive ? Math.round(p.revenue / plive) : 0
+  const avg = live ? Math.round(k.revenue / live / 1000) * 1000 : 0, pavg = plive ? Math.round(p.revenue / plive / 1000) * 1000 : 0 // whole LYD
   const change = (a: number, b: number) => (b ? `${a >= b ? '+' : ''}${Math.round(((a - b) / b) * 100)}%` : a ? 'new' : '—')
   const Row = ({ label, a, b, money }: { label: string; a: number; b: number; money?: boolean }) => (
     <tr><td>{label}</td><td class="num"><b>{money ? `${fmtLyd(a)} LYD` : a}</b></td><td class="num">{money ? `${fmtLyd(b)} LYD` : b}</td><td class="num">{change(a, b)}</td></tr>
@@ -277,7 +277,7 @@ r4Pages.get('/offers/:id{[0-9]+}/report', async (c) => {
           <div class="a-table-wrap"><table class="a-table">
             <thead><tr><th>Product</th><th>Pieces</th><th>Sales</th></tr></thead>
             <tbody>{top.results.map((r) => (
-              <tr><td><a href={`/admin/p/${r.product_id}`}>{r.brand} · {r.name}</a> <code>{r.code}</code></td><td class="num">{r.qty}</td><td class="num">{fmtLyd(r.value)} LYD</td></tr>
+              <tr><td><a href={`/admin/p/${r.product_id}`}>{r.brand} · {r.name}</a><br /><code>{r.code}</code></td><td class="num">{r.qty}</td><td class="num">{fmtLyd(r.value)} LYD</td></tr>
             ))}</tbody>
           </table></div>
         ) : <p class="a-muted">No orders yet.</p>}

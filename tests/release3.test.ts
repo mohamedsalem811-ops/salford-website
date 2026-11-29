@@ -297,11 +297,11 @@ test('trust page: facts always, owner text and gallery from the admin; delivery 
   const p = await html('/en/p/1')
   assert.ok(p.includes('href="/en/page/trust"') && p.includes('Original gift receipt'))
   let d = await html('/en/page/delivery')
-  assert.ok(d.includes('paid in cash to the driver') && !d.includes('del-table'), 'rules without a price table while delivery fees are off')
+  assert.ok(d.includes('paid in cash to the driver') && !d.includes('del-grid'), 'rules without a price list while delivery fees are off')
   DB.sqlite.exec("UPDATE settings SET value = '1' WHERE key = 'delivery_on'; UPDATE delivery_areas SET price = 15000 WHERE id = 1")
   await sw('reviews_on', true) // any admin change refreshes the shop
   d = await html('/en/page/delivery')
-  assert.ok(d.includes('del-table') && d.includes('15 LYD'), 'price table')
+  assert.ok(d.includes('del-grid') && d.includes('15 LYD'), 'price list')
   assert.ok((await html('/en/p/1')).includes('/en/page/delivery'))
   assert.ok((await get('/sitemap.xml').then((x) => x.text())).includes('/en/page/trust'))
 })

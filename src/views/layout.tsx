@@ -45,6 +45,23 @@ export const Icons = I
 /** Brand names may wrap between words, but "& Co." stays together. */
 export const bname = (n: string) => n.replace(/ & /g, ' &\u00a0')
 
+/** Arabic text that names brands ("Swarovski \u0648Tiffany & Co.") jumbles the "&", "." and "\u0648" around them.
+ *  Each Latin run is set apart in a <bdi> (kept on one line when short); a sentence's last "." stays outside it, the "Co." of "& Co." inside. */
+export function bidi(s: string, lang: Lang): Child {
+  if (lang !== 'ar' || !/[A-Za-z]/.test(s)) return s
+  const out: Child[] = []
+  let at = 0
+  for (const m of s.matchAll(/[A-Za-z][A-Za-z0-9&'\u2019.\- ]*/g)) {
+    let w = m[0].replace(/\s+$/, '')
+    if (!/\bCo\.$/.test(w)) w = w.replace(/[.\s]+$/, '')
+    if (!w) continue
+    out.push(s.slice(at, m.index), w.length <= 30 ? <bdi class="nw">{w}</bdi> : <bdi>{w}</bdi>)
+    at = m.index + w.length
+  }
+  out.push(s.slice(at))
+  return out
+}
+
 /** 2189XXXXXXXX → +218 9X XXX XXXX */
 const prettyPhone = (d: string) => (/^218\d{9}$/.test(d) ? `+218 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : `+${d}`)
 
@@ -121,7 +138,8 @@ export function Layout(props: PageMeta & { brands: Brand[]; settings: Record<str
         <main id="main">{props.children}</main>
         <footer class="foot">
           <div class="foot-in">
-            <section class="fask" aria-label={tr.contact}>
+            {/* the Contact page already shows these three as big buttons */}
+            {path === '/page/contact' ? null : <section class="fask" aria-label={tr.contact}>
               <span class="fask-glow" aria-hidden="true" />
               <div class="fask-txt">
                 <img class="fask-logo" src="/static/brand/logo-white.webp" alt={tr.siteName} width="600" height="387" loading="lazy" />
@@ -145,7 +163,7 @@ export function Layout(props: PageMeta & { brands: Brand[]; settings: Record<str
                   </a>
                 ) : null}
               </div>
-            </section>
+            </section>}
             <div class="fcols">
               <nav class="fcol" aria-label={tr.shop}>
                 <h2>{tr.shop}</h2>
@@ -209,12 +227,12 @@ export function Pic({ p, lang, w = 400, eager = false }: { p: ProductWithMedia; 
   )
 }
 
-export function Card({ p, lang, brands, eager, offer }: { p: ProductWithMedia; lang: Lang; brands: Brand[]; eager?: boolean; offer?: Offer | null }) {
+export function Card({ p, lang, brands, eager, offer, cls }: { p: ProductWithMedia; lang: Lang; brands: Brand[]; eager?: boolean; offer?: Offer | null; cls?: string }) {
   const tr = t(lang)
   const brand = brands.find((b) => b.id === p.brand_id)
   const sp = shopPrice(p, offer ?? null)
   return (
-    <a class={`card${p.in_stock ? '' : ' out'}`} href={`/${lang}/p/${p.id}`}>
+    <a class={`card${p.in_stock ? '' : ' out'}${cls ? ' ' + cls : ''}`} href={`/${lang}/p/${p.id}`}>
       <span class={`ph t-${brand?.tint ?? 'swa'}`}><Pic p={p} lang={lang} eager={eager} />{sp.pct && p.in_stock && offer ? <OfferBadge offer={offer} lang={lang} pct={sp.pct} /> : null}<span class={`stk${p.in_stock ? ' on' : ''}`}><i aria-hidden="true" />{p.in_stock ? tr.inStock : tr.outShort}</span></span>
       <span class="bd">{brand?.name}</span>
       <span class="nm"><bdi>{pName(p, lang)}</bdi></span>
@@ -224,7 +242,9 @@ export function Card({ p, lang, brands, eager, offer }: { p: ProductWithMedia; l
   )
 }
 
-/** `fit`: hide the extra cards so the last row is full at every width (shows 8 / 9 / 8 / 10 of 10). */
+/** `fit`: hide the extra cards so the last row is always full, at 2, 3, 4 and 5 a row (cut-N marks a card hidden at N a row).
+ *  A list shorter than one row is shown whole. */
+const fitCls = (i: number, n: number) => [2, 3, 4, 5].filter((c) => n >= c && i >= Math.floor(n / c) * c).map((c) => 'cut' + c).join(' ')
 export const Grid = ({ items, lang, brands, eagerFirst, fit, offer }: { items: ProductWithMedia[]; lang: Lang; brands: Brand[]; eagerFirst?: number; fit?: boolean; offer?: Offer | null }) => (
-  <div class={fit && items.length >= 8 ? 'grid fit' : 'grid'}>{items.map((p, i) => <Card p={p} lang={lang} brands={brands} eager={i < (eagerFirst ?? 0)} offer={offer} />)}</div>
+  <div class="grid">{items.map((p, i) => <Card p={p} lang={lang} brands={brands} eager={i < (eagerFirst ?? 0)} offer={offer} cls={fit ? fitCls(i, items.length) : ''} />)}</div>
 )
