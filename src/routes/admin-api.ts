@@ -11,6 +11,7 @@ import { r1Api } from './admin-r1'
 import { r2Api } from './admin-r2'
 import { r3Api } from './admin-r3'
 import { r4Api } from './admin-r4'
+import { r5Api } from './admin-r5'
 
 type Vars = { admin: { id: number; email: string } }
 
@@ -423,3 +424,4 @@ adminApi.route('/', r1Api)
 adminApi.route('/', r2Api)
 adminApi.route('/', r3Api)
 adminApi.route('/', r4Api)
+adminApi.route('/', r5Api)

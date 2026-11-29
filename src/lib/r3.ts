@@ -6,10 +6,10 @@ import type { Lang } from './i18n'
 
 export type Review = {
   id: number; product_id: number | null; order_id: number | null; name: string; city: string; rating: number; text: string
-  photo_key: string; lang: string; verified: number; status: string; created_at: string
+  photo_key: string; photos?: string; lang: string; verified: number; status: string; created_at: string
 }
 /** What the shop keeps in memory for approved reviews (never the phone or the connection hash). */
-export const REVIEW_PUBLIC_COLS = 'id, product_id, order_id, name, city, rating, text, photo_key, lang, verified, status, created_at'
+export const REVIEW_PUBLIC_COLS = 'id, product_id, order_id, name, city, rating, text, photo_key, photos, lang, verified, status, created_at'
 
 export const WAITLIST_DAYS = 90
 export const MAX_REVIEW_PHOTO = 3 * 1024 * 1024
@@ -104,14 +104,8 @@ export function backInStockMessage(lang: Lang, o: { name: string; piece: string;
   return [`${f ? `Hello ${f},` : 'Hello,'} good news: the piece you asked about is back at Salford ✨`, `${o.piece} · ${o.code}`, o.link, 'Stock is limited: order from the link or reply here.'].join('\n')
 }
 
-/** The customer's own review page for a delivered order (uses the same private link as the tracker). */
+/** The customer's own review page for a delivered order (uses the same private link as the tracker). The message that sends it is in r5.ts. */
 export const reviewUrl = (origin: string, lang: Lang, number: string, token: string) => `${origin}/${lang}/review/${number}?t=${token}`
-
-export function askReviewMessage(lang: Lang, o: { name: string; number: string; link: string }) {
-  const f = firstName(o.name)
-  if (lang === 'ar') return [`${f ? `مرحباً ${f}،` : 'مرحباً،'} نتمنى إن طلبيتك ${o.number} عجبتك 🤍`, 'يسعدنا تكتب لنا رأيك في سالفورد هنا، ما ياخذ إلا دقيقة:', o.link].join('\n')
-  return [`${f ? `Hello ${f},` : 'Hello,'} we hope you love your order ${o.number} 🤍`, 'We would be glad if you wrote a short review of Salford here, it takes a minute:', o.link].join('\n')
-}
 
 /** Trust page gallery: up to 24 photos with optional captions. Only the shop's own uploads or https links. */
 export type GalleryItem = { url: string; cap_ar: string; cap_en: string }

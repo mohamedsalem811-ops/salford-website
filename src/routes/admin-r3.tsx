@@ -3,11 +3,14 @@
  * and the trust page (owner's text + photo gallery). The "Ask for a review" button lives on the order page in admin.tsx.
  */
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import type { Env } from '../lib/db'
 import { getSettings } from '../lib/db'
 import { waCustomer } from '../lib/orders'
 import { WAITLIST_DAYS, backInStockMessage, onSwitch, parseGallery } from '../lib/r3'
 import { Shell, libyaTime } from '../views/admin-shell'
+import { parsePhotos, firstShownKey, thumbsFor, MAX_REVIEW_PHOTOS } from '../lib/r5'
+import { AskPanel, PeekThumb } from './admin-r5'
 
 type Vars = { admin: { id: number; email: string } }
 export const r3Pages = new Hono<{ Bindings: Env; Variables: Vars }>()
@@ -48,6 +51,7 @@ r3Pages.get('/waitlist', async (c) => {
   for (const r of results) groups.set(r.product_id, [...(groups.get(r.product_id) ?? []), r])
   const ready = (r: WaitRow) => r.in_stock === 1 && r.status === 'live' && !r.deleted_at
   const toSend = results.filter((r) => ready(r) && !r.notified_at).length
+  const thumbs = await thumbsFor(db, [...groups.keys()])
   return c.html(
     <Shell title="Waiting list" nav="waitlist">
       <div class="a-head"><h1>Waiting list</h1></div>
@@ -65,7 +69,8 @@ r3Pages.get('/waitlist', async (c) => {
         const link = `${origin}/${p.lang === 'en' ? 'en' : 'ar'}/p/${p.product_id}`
         return (
           <section class="a-card">
-            <h2>
+            <h2 class="pv-h">
+              <PeekThumb it={{ product_id: p.product_id, name: p.name_en || p.name_ar, brand: p.brand ?? '', code: p.code }} img={thumbs.get(p.product_id)} />
               <a href={`/admin/p/${p.product_id}`}>{p.brand ? `${p.brand} · ` : ''}{p.name_en || p.name_ar}</a> <code>{p.code}</code>{' '}
               {ready(p) ? <span class="tag ok">Back in stock</span> : p.deleted_at || p.status !== 'live' ? <span class="tag bad">Not on the site</span> : <span class="tag warn">Still sold out</span>}
             </h2>
@@ -113,9 +118,9 @@ r3Api.delete('/waitlist/:id{[0-9]+}', async (c) => {
 
 /* ---------- reviews ---------- */
 type ReviewRow = {
-  id: number; product_id: number | null; order_id: number | null; name: string; city: string; rating: number; text: string; photo_key: string
+  id: number; product_id: number | null; order_id: number | null; name: string; city: string; rating: number; text: string; photo_key: string; photos: string
   phone: string; lang: string; verified: number; status: string; created_at: string; decided_at: string | null
-  p_name: string | null; p_code: string | null; o_number: string | null
+  p_name: string | null; p_code: string | null; p_brand: string | null; o_number: string | null
 }
 const SHOWS = ['pending', 'approved', 'rejected'] as const
 
@@ -124,8 +129,8 @@ r3Pages.get('/reviews', async (c) => {
   const show = (SHOWS as readonly string[]).includes(c.req.query('show') ?? '') ? String(c.req.query('show')) : 'pending'
   const [{ results }, counts, s] = await Promise.all([
     db.prepare(
-      `SELECT r.*, p.name_en AS p_name, p.code AS p_code, o.number AS o_number FROM reviews r
-       LEFT JOIN products p ON p.id = r.product_id LEFT JOIN orders o ON o.id = r.order_id
+      `SELECT r.*, p.name_en AS p_name, p.code AS p_code, b.name AS p_brand, o.number AS o_number FROM reviews r
+       LEFT JOIN products p ON p.id = r.product_id LEFT JOIN brands b ON b.id = p.brand_id LEFT JOIN orders o ON o.id = r.order_id
        WHERE r.status = ? ORDER BY r.id DESC LIMIT 200`,
     ).bind(show).all<ReviewRow>(),
     db.prepare('SELECT status, count(*) AS n FROM reviews GROUP BY status').all<{ status: string; n: number }>(),
@@ -134,16 +139,24 @@ r3Pages.get('/reviews', async (c) => {
   const n = Object.fromEntries(counts.results.map((r) => [r.status, r.n])) as Record<string, number>
   const on = onSwitch(s, 'reviews_on')
   const label = { pending: 'Waiting for you', approved: 'On the site', rejected: 'Rejected' } as Record<string, string>
+  const [panel, thumbs] = await Promise.all([
+    on && show === 'pending' ? AskPanel({ db, origin: new URL(c.req.url).origin }) : null,
+    thumbsFor(db, results.map((r) => Number(r.product_id)).filter(Boolean)),
+  ])
   return c.html(
     <Shell title="Reviews" nav="reviews">
       <div class="a-head"><h1>Reviews</h1></div>
+      {panel}
       <Switch k="reviews_on" on={on} label="Customer reviews"
         note="Shows approved reviews and the “Write a review” form on product pages and the trust page. Nothing a customer writes appears until you approve it here. “Verified buyer” is added automatically when the phone number has a delivered order." />
       <nav class="a-filter" aria-label="Review lists">
         {SHOWS.map((k) => <a class={`a-btn${k === show ? ' p' : ''}`} href={`/admin/reviews?show=${k}`}>{label[k]} ({n[k] ?? 0})</a>)}
       </nav>
       {results.length ? null : <p class="a-muted">{show === 'pending' ? 'No reviews waiting.' : 'None here.'}</p>}
-      {results.map((r) => (
+      {results.map((r) => {
+        const photos = parsePhotos(r.photos, r.photo_key)
+        const shown = photos.filter((p) => !p.hidden).length
+        return (
         <article class="a-card" data-review={r.id}>
           <h2>
             <span aria-label={`${r.rating} of 5 stars`}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span>{' '}
@@ -151,54 +164,81 @@ r3Pages.get('/reviews', async (c) => {
             {r.verified ? <span class="tag ok">Verified buyer</span> : <span class="tag">Not verified</span>}
           </h2>
           <dl class="a-dl">
-            <dt>About</dt><dd>{r.product_id ? <a href={`/admin/p/${r.product_id}`}>{r.p_name ?? 'Product'} <code>{r.p_code}</code></a> : 'The shop'}</dd>
+            <dt>About</dt><dd class="pv-h">{r.product_id ? <><PeekThumb size="s" it={{ product_id: r.product_id, name: r.p_name ?? 'Product', brand: r.p_brand ?? '', code: r.p_code ?? '' }} img={thumbs.get(r.product_id)} /><a href={`/admin/p/${r.product_id}`}>{r.p_name ?? 'Product'} <code>{r.p_code}</code></a></> : 'The shop in general'}</dd>
             {r.order_id && r.o_number ? <><dt>Order</dt><dd><a href={`/admin/orders/${r.order_id}`}>{r.o_number}</a></dd></> : null}
             <dt>Phone</dt><dd dir="ltr">{r.phone ? <>{r.phone} · <a href={`/admin/customers/${r.phone}`}>Their orders</a></> : '—'} <span class="a-muted">(team only)</span></dd>
             <dt>Sent</dt><dd>{libyaTime(r.created_at)} · {r.lang === 'en' ? 'English' : 'Arabic'}</dd>
             {r.decided_at ? <><dt>Decided</dt><dd>{libyaTime(r.decided_at)}</dd></> : null}
           </dl>
           {r.text ? <p dir="auto" style="white-space:pre-line">{r.text}</p> : <p class="a-muted">No text, stars only.</p>}
-          {r.photo_key ? <p><img src={`/admin/reviews/${r.id}/photo`} alt="Customer photo" loading="lazy" style="max-width:100%;max-height:320px;border-radius:10px" /></p> : null}
+          {photos.length ? <>
+            <ul class="rv-phs" data-rv-photos={r.id}>
+              {photos.map((p, n) => (
+                <li class={p.hidden ? 'off' : ''}>
+                  <a href={`/admin/reviews/${r.id}/photo/${n}`} target="_blank" rel="noopener"><img src={`/admin/reviews/${r.id}/photo/${n}`} alt={`Customer photo ${n + 1}`} loading="lazy" decoding="async" /></a>
+                  <span class="rv-ph-tag">{p.hidden ? 'Hidden' : `Photo ${n + 1}`}</span>
+                  <button class="a-btn" type="button" data-rv-ph={`${r.id}:${n}`} aria-pressed={p.hidden ? 'true' : 'false'}>{p.hidden ? 'Show it' : 'Hide this photo'}</button>
+                </li>
+              ))}
+            </ul>
+            {photos.length > 1 ? <p class="a-muted">Hide any photo you don’t want on the site (blurry, a face, the wrong piece). Hidden photos stay private and can be shown again.</p> : null}
+          </> : null}
           <div class="a-sends">
-            {r.status !== 'approved' ? <button class="a-btn p" type="button" data-rv={`${r.id}:approve`}>Approve{r.photo_key ? ' with photo' : ''}</button> : null}
-            {r.photo_key ? <button class="a-btn" type="button" data-rv={`${r.id}:approve_nophoto`}>{r.status === 'approved' ? 'Remove the photo' : 'Approve without photo'}</button> : null}
+            {r.status !== 'approved' ? <button class="a-btn p" type="button" data-rv={`${r.id}:approve`} data-rv-total={photos.length}>{approveLabel(shown, photos.length)}</button> : null}
+            {photos.length ? <button class="a-btn" type="button" data-rv={`${r.id}:approve_nophoto`} data-rv-n={photos.length}>{r.status === 'approved' ? (photos.length > 1 ? 'Delete all photos' : 'Delete the photo') : (photos.length > 1 ? 'Approve, delete all photos' : 'Approve without photo')}</button> : null}
             {r.status !== 'rejected' ? <button class="a-btn" type="button" data-rv={`${r.id}:reject`}>{r.status === 'approved' ? 'Hide from the site' : 'Reject'}</button> : null}
             <button class="a-btn" type="button" data-rv={`${r.id}:delete`}>Delete</button>
           </div>
         </article>
-      ))}
+        )
+      })}
     </Shell>,
   )
 })
 
-/** The team can see a photo before approving it (the public can't: /m refuses rv/ keys). */
-r3Pages.get('/reviews/:id{[0-9]+}/photo', async (c) => {
-  const r = await c.env.DB.prepare('SELECT photo_key FROM reviews WHERE id = ?').bind(Number(c.req.param('id'))).first<{ photo_key: string }>()
-  if (!r?.photo_key) return c.notFound()
-  const obj = await c.env.MEDIA.get(r.photo_key)
+/** "Approve with 2 photos" etc. (admin.js keeps it in step when a photo is hidden or shown). */
+const approveLabel = (shown: number, total: number) => !total ? 'Approve' : !shown ? 'Approve (no photos on show)' : shown === 1 ? (total === 1 ? 'Approve with photo' : 'Approve with 1 photo') : `Approve with ${shown} photos`
+
+/** The team can see every photo, hidden or not, before and after approving (the public can't: /m refuses rv/ keys). */
+const teamPhoto = async <E extends { Bindings: Env }>(c: Context<E>, n: number) => {
+  const r = await c.env.DB.prepare('SELECT photo_key, photos FROM reviews WHERE id = ?').bind(Number(c.req.param('id'))).first<{ photo_key: string; photos: string }>()
+  const key = r ? parsePhotos(r.photos, r.photo_key)[n]?.key : ''
+  if (!key) return c.notFound()
+  const obj = await c.env.MEDIA.get(key)
   if (!obj) return c.notFound()
   return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } })
-})
+}
+r3Pages.get('/reviews/:id{[0-9]+}/photo', (c) => teamPhoto(c, 0))
+r3Pages.get('/reviews/:id{[0-9]+}/photo/:n{[0-2]}', (c) => teamPhoto(c, Number(c.req.param('n'))))
 
 r3Api.post('/reviews/:id{[0-9]+}', async (c) => {
   const id = Number(c.req.param('id'))
-  const { action } = await c.req.json<{ action?: string }>()
+  const { action, n, hidden } = await c.req.json<{ action?: string; n?: unknown; hidden?: unknown }>()
   const db = c.env.DB
-  const r = await db.prepare('SELECT photo_key FROM reviews WHERE id = ?').bind(id).first<{ photo_key: string }>()
+  const r = await db.prepare('SELECT photo_key, photos FROM reviews WHERE id = ?').bind(id).first<{ photo_key: string; photos: string }>()
   if (!r) return c.json({ error: 'Review not found' }, 404)
+  const photos = parsePhotos(r.photos, r.photo_key)
   if (action === 'approve') await db.prepare("UPDATE reviews SET status = 'approved', decided_at = datetime('now') WHERE id = ?").bind(id).run()
   else if (action === 'approve_nophoto') {
-    if (r.photo_key) await c.env.MEDIA.delete(r.photo_key)
-    await db.prepare("UPDATE reviews SET status = 'approved', photo_key = '', decided_at = datetime('now') WHERE id = ?").bind(id).run()
+    // deletes every photo for good (the team chose "without photos"); hiding one photo is the 'photo' action below
+    await Promise.all(photos.map((p) => c.env.MEDIA.delete(p.key)))
+    await db.prepare("UPDATE reviews SET status = 'approved', photo_key = '', photos = '[]', decided_at = datetime('now') WHERE id = ?").bind(id).run()
+  } else if (action === 'photo') {
+    const i = Number(n)
+    if (!Number.isInteger(i) || i < 0 || i >= Math.min(photos.length, MAX_REVIEW_PHOTOS)) return c.json({ error: 'No such photo' }, 400)
+    photos[i].hidden = hidden === true || hidden === 1 || hidden === '1' ? 1 : 0
+    await db.prepare('UPDATE reviews SET photos = ?, photo_key = ? WHERE id = ?').bind(JSON.stringify(photos), firstShownKey(photos), id).run()
+    return c.json({ ok: true, shown: photos.filter((p) => !p.hidden).length, total: photos.length })
   } else if (action === 'reject') await db.prepare("UPDATE reviews SET status = 'rejected', decided_at = datetime('now') WHERE id = ?").bind(id).run()
   else return c.json({ error: 'Unknown action' }, 400)
   return c.json({ ok: true })
 })
 r3Api.delete('/reviews/:id{[0-9]+}', async (c) => {
   const id = Number(c.req.param('id'))
-  const r = await c.env.DB.prepare('SELECT photo_key FROM reviews WHERE id = ?').bind(id).first<{ photo_key: string }>()
+  const r = await c.env.DB.prepare('SELECT photo_key, photos FROM reviews WHERE id = ?').bind(id).first<{ photo_key: string; photos: string }>()
   if (!r) return c.json({ error: 'Review not found' }, 404)
-  if (r.photo_key) await c.env.MEDIA.delete(r.photo_key)
+  const keys = [...new Set([...parsePhotos(r.photos).map((p) => p.key), r.photo_key].filter(Boolean))]
+  await Promise.all(keys.map((k) => c.env.MEDIA.delete(k)))
   await c.env.DB.prepare('DELETE FROM reviews WHERE id = ?').bind(id).run()
   return c.json({ ok: true })
 })

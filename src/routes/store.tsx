@@ -14,6 +14,7 @@ import { mediaUrl, srcset, youtubeId, firstImage, absUrl } from '../lib/media'
 import { loadOrderForCustomer, channelLinks, waNumber, igHandle, sumRows, lineValue, isStatus, STATUS_WORDS, type Status, type OrderEvent } from '../lib/orders'
 import { onSwitch, stars, parseGallery, type Review } from '../lib/r3'
 import { freeMinOf } from '../lib/checkout'
+import { shownPhotos, reviewPhotoUrl, thumbsFor } from '../lib/r5'
 
 type C = Context<{ Bindings: Env }>
 export const store = new Hono<{ Bindings: Env }>()
@@ -374,6 +375,33 @@ function Stars({ n, lang }: { n: number; lang: Lang }) {
   return <span class="stars" role="img" aria-label={t(lang).rvStar(full)}>{[1, 2, 3, 4, 5].map((i) => <span class={i <= full ? 'on' : ''}>★</span>)}</span>
 }
 
+/** Public addresses of a review's photos on show. */
+const rvPics = (r: Review) => shownPhotos({ photos: r.photos, photo_key: r.photo_key }).map((p) => reviewPhotoUrl(r.id, p.n))
+/** What the full-screen viewer shows under a photo (site.js reads these). */
+const rvpAttrs = (r: Review, lang: Lang, p?: { name_en: string; name_ar: string } & Record<string, unknown>) => ({
+  'data-rvp': '', 'data-rvp-stars': String(r.rating), 'data-rvp-by': [r.name, r.city].filter(Boolean).join(' · '),
+  'data-rvp-text': r.text.length > 180 ? r.text.slice(0, 177).trimEnd() + '…' : r.text, 'data-rvp-piece': p ? pName(p as never, lang) : undefined,
+})
+
+/** "Customer photos": every photo on show, in a row at the top of the reviews; tapping one opens the full-screen viewer. */
+function CustPhotos({ list, lang, products, max = 15 }: { list: Review[]; lang: Lang; products?: Catalog; max?: number }) {
+  const tr = t(lang)
+  const all = list.flatMap((r) => rvPics(r).map((u) => ({ u, r })))
+  if (!all.length) return null
+  return (
+    <div class="cph">
+      <h3 class="cph-h">{tr.rvCustPhotos} <span class="muted" dir="ltr">({all.length})</span></h3>
+      <ul class="cph-row">
+        {all.slice(0, max).map(({ u, r }) => (
+          <li><a class="cph-b" href={u} target="_blank" rel="noopener" aria-label={tr.rvPhotoBy(r.name)} {...rvpAttrs(r, lang, products && r.product_id ? products.byId.get(r.product_id) as never : undefined)}>
+            <img src={u} alt="" loading="lazy" decoding="async" width="96" height="96" />
+          </a></li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ReviewList({ list, lang, products }: { list: Review[]; lang: Lang; products?: Catalog }) {
   const tr = t(lang)
   if (!list.length) return null
@@ -381,11 +409,14 @@ function ReviewList({ list, lang, products }: { list: Review[]; lang: Lang; prod
     <ul class="rv-list">
       {list.map((r) => {
         const p = products && r.product_id ? products.byId.get(r.product_id) : undefined
+        const pics = rvPics(r)
         return (
           <li class="rv">
             <div class="rv-top"><Stars n={r.rating} lang={lang} />{r.verified ? <span class="rv-ver">✓ {tr.rvVerified}</span> : null}</div>
             {r.text ? <p class="rv-text" dir="auto">{r.text}</p> : null}
-            {r.photo_key ? <a class="rv-ph" href={`/api/review-photo/${r.id}`} target="_blank" rel="noopener"><img src={`/api/review-photo/${r.id}`} alt="" loading="lazy" /></a> : null}
+            {pics.length ? <div class={`rv-phs n${pics.length}`}>{pics.map((u) => (
+              <a class="rv-ph" href={u} target="_blank" rel="noopener" aria-label={tr.rvPhotoBy(r.name)} {...rvpAttrs(r, lang, p)}><img src={u} alt="" loading="lazy" decoding="async" /></a>
+            ))}</div> : null}
             <p class="rv-by"><bdi>{r.name}</bdi>{r.city ? <> · <bdi>{r.city}</bdi></> : null} · <span>{monthOf(r.created_at, lang)}</span>{p ? <> · <a href={`/${lang}/p/${p.id}`}><bdi>{pName(p, lang)}</bdi></a></> : null}</p>
           </li>
         )
@@ -395,20 +426,36 @@ function ReviewList({ list, lang, products }: { list: Review[]; lang: Lang; prod
 }
 
 /** The review form; `order` = the customer's own order link (verified, pick the piece). */
-function ReviewForm({ lang, productId, order }: { lang: Lang; productId?: number; order?: { number: string; token: string; name: string; city: string; items: { id: number; name: string }[]; shopOk: boolean } }) {
+type RvPiece = { id: number; name: string; brand: string; img?: string; done: boolean }
+function ReviewForm({ lang, productId, order }: { lang: Lang; productId?: number; order?: { number: string; token: string; name: string; city: string; items: RvPiece[]; shopDone: boolean } }) {
   const tr = t(lang)
+  const firstOpen = order ? (order.items.find((i) => !i.done)?.id ?? 0) : 0
   return (
     <form class="form rv-form" data-review-form novalidate>
+      {order ? <p class="rv-next" data-next-note role="status" hidden></p> : null}
       {productId ? <input type="hidden" name="product_id" value={String(productId)} /> : null}
       {order ? <><input type="hidden" name="number" value={order.number} /><input type="hidden" name="token" value={order.token} /></> : null}
       <input type="hidden" name="lang" value={lang} />
       {order ? (
-        <label class="field"><span>{tr.rvPiece}</span>
-          <select name="product_id">
-            {order.items.map((i) => <option value={String(i.id)}>{i.name}</option>)}
-            {order.shopOk ? <option value="">{tr.rvShop}</option> : null}
-          </select>
-        </label>
+        <fieldset class="field rv-pcs" data-field="product">
+          <legend>{tr.rvPieceQ}</legend>
+          <div class="pcs">
+            {order.items.map((i) => (
+              <label class={`pc${i.done ? ' done' : ''}`}>
+                <input type="radio" name="product_id" value={String(i.id)} checked={i.id === firstOpen} disabled={i.done} data-pc-name={i.name} />
+                <span class="pc-img">{i.img ? <img src={i.img} alt="" loading="lazy" decoding="async" width="200" height="200" /> : null}</span>
+                <span class="pc-txt">{i.brand ? <small>{i.brand}</small> : null}<bdi>{i.name}</bdi></span>
+                <span class="pc-ok">{tr.rvDoneTag}</span>
+              </label>
+            ))}
+            <label class={`pc pc-shop${order.shopDone ? ' done' : ''}`}>
+              <input type="radio" name="product_id" value="" checked={!firstOpen && !order.shopDone} disabled={order.shopDone} data-pc-name={tr.rvShop} />
+              <span class="pc-img"><img src="/static/brand/logo-mauve.webp" alt="" loading="lazy" width="140" height="90" /></span>
+              <span class="pc-txt"><bdi>{tr.rvShop}</bdi></span>
+              <span class="pc-ok">{tr.rvDoneTag}</span>
+            </label>
+          </div>
+        </fieldset>
       ) : null}
       <fieldset class="field rv-rate" data-field="rating">
         <legend>{tr.rvRating}</legend>
@@ -420,12 +467,23 @@ function ReviewForm({ lang, productId, order }: { lang: Lang; productId?: number
       <label class="field" data-field="name"><span>{tr.rvName}</span><input name="name" maxlength={60} autocomplete="name" value={order?.name ?? ''} required /></label>
       <label class="field"><span>{tr.rvCity}</span><input name="city" maxlength={60} value={order?.city ?? ''} /></label>
       <label class="field"><span>{tr.rvText}</span><textarea name="text" rows={4} maxlength={800} dir="auto"></textarea></label>
-      <label class="field" data-field="photo"><span>{tr.rvPhoto}</span><input type="file" name="photo" accept="image/*" /><small class="muted">{tr.rvPhotoNote}</small></label>
+      <div class="field rv-phin" data-field="photo">
+        <span>{tr.rvPhotos}</span>
+        <div class="phb" data-photo-boxes>
+          {[1, 2, 3].map((n) => (
+            <div class="phb-i" data-box>
+              <label class="phb-add"><input class="vh" type="file" accept="image/*" multiple data-photo-in /><span class="phb-plus" aria-hidden="true">+</span><span class="vh">{tr.rvAddPhoto(n)}</span></label>
+              <button class="phb-x" type="button" data-photo-x aria-label={tr.rvRemovePhoto(n)} hidden>×</button>
+            </div>
+          ))}
+        </div>
+        <small class="muted">{tr.rvPhotosNote}</small>
+      </div>
       {order ? null : <label class="field"><span>{tr.rvPhone}</span><input name="phone" type="tel" inputmode="tel" maxlength={20} autocomplete="tel" dir="ltr" /><small class="muted">{tr.rvPhoneNote}</small></label>}
       <input class="vh" name="website" tabindex={-1} autocomplete="off" aria-hidden="true" />
       <p class="form-err" data-form-err hidden></p>
       <button class="btn" type="submit">{tr.rvSend}</button>
-      <p class="rv-ok" data-ok hidden>{tr.rvOk}</p>
+      <p class="rv-ok" data-ok hidden>{order && order.items.length > 1 ? tr.rvAllDone : tr.rvOk}</p>
     </form>
   )
 }
@@ -555,9 +613,10 @@ store.get('/:lang{(?:ar|en)}/p/:id{[0-9]+}', async (c) => {
         </div>
       ) : null}
       {rvOn ? (
-        <section class="wrap sec reviews" id="reviews">
+        <section class="wrap sec reviews" id="reviews" data-rvp-group>
           <h2 class="h">{tr.rvH}</h2>
           {rv.length ? <p class="rv-sum"><Stars n={st.avg} lang={lang} /> <b dir="ltr">{st.avg.toFixed(1)}</b> <span class="muted">· {tr.rvCount(st.n)}</span></p> : <p class="muted">{tr.rvNone}</p>}
+          <CustPhotos list={rv} lang={lang} />
           <ReviewList list={rv.slice(0, 20)} lang={lang} />
           <details class="rv-write">
             <summary class="btn ghost">{tr.rvWrite}</summary>
@@ -897,9 +956,12 @@ function TrustPage({ b, lang }: { b: Base; lang: Lang }) {
       ) : null}
       {rv.length ? (
         <>
-          <h2 class="h">{tr.trustReviews}</h2>
-          <p class="rv-sum"><Stars n={st.avg} lang={lang} /> <b dir="ltr">{st.avg.toFixed(1)}</b> <span class="muted">· {tr.rvCount(st.n)}</span></p>
-          <ReviewList list={rv.slice(0, 12)} lang={lang} products={b.cat} />
+          <div data-rvp-group>
+            <h2 class="h">{tr.trustReviews}</h2>
+            <p class="rv-sum"><Stars n={st.avg} lang={lang} /> <b dir="ltr">{st.avg.toFixed(1)}</b> <span class="muted">· {tr.rvCount(st.n)}</span></p>
+            <CustPhotos list={rv} lang={lang} products={b.cat} />
+            <ReviewList list={rv.slice(0, 12)} lang={lang} products={b.cat} />
+          </div>
         </>
       ) : null}
       <p><a class="btn ghost" href={`/${lang}/page/delivery`}>{tr.trustDelLink}</a></p>
@@ -924,17 +986,22 @@ store.get('/:lang{(?:ar|en)}/review/:number{SL-[0-9]+}', async (c) => {
   if (o.status !== 'delivered') return page(<><h1 class="h1">{tr.rvPage}</h1><p class="para">{tr.rvNotYet}</p></>)
   const db = c.env.DB
   const [{ results: items }, { results: done }] = await db.batch([
-    db.prepare('SELECT DISTINCT product_id AS id, name FROM order_items WHERE order_id = ? AND product_id IS NOT NULL ORDER BY rowid').bind(o.id),
+    // each piece once, in the order it was bought (a free gift last)
+    db.prepare('SELECT product_id AS id, name, brand, min(is_gift) AS gift FROM order_items WHERE order_id = ? AND product_id IS NOT NULL GROUP BY product_id ORDER BY min(is_gift), min(rowid)').bind(o.id),
     db.prepare("SELECT product_id FROM reviews WHERE order_id = ? AND status != 'rejected'").bind(o.id),
-  ]) as unknown as [{ results: { id: number; name: string }[] }, { results: { product_id: number | null }[] }]
+  ]) as unknown as [{ results: { id: number; name: string; brand: string }[] }, { results: { product_id: number | null }[] }]
   const reviewed = new Set(done.map((d) => d.product_id ?? 0))
-  const left = items.filter((i) => !reviewed.has(i.id))
-  if (!left.length && reviewed.has(0)) return page(<><h1 class="h1">{tr.rvPage}</h1><p class="para">{tr.rvDone}</p></>)
+  if (items.every((i) => reviewed.has(i.id)) && reviewed.has(0)) return page(<><h1 class="h1">{tr.rvPage}</h1><p class="para">{tr.rvDone}</p></>)
+  // the piece photos come from the catalog when the piece is on sale, otherwise straight from its media (a piece taken off the shop since)
+  const missing = items.filter((i) => !b.cat.media.get(i.id)?.some((m) => m.kind === 'image')).map((i) => i.id)
+  const extra = missing.length ? await thumbsFor(db, missing) : new Map<number, string>()
+  const img = (id: number) => { const m = firstImage(b.cat.media.get(id) ?? []); return m ? mediaUrl(m, 400) : extra.get(id) }
+  const pieces = items.map((i) => ({ id: i.id, name: i.name, brand: i.brand, img: img(i.id), done: reviewed.has(i.id) }))
   return page(
     <>
       <h1 class="h1">{tr.rvPage}</h1>
       <p class="muted">{tr.rvPageSub(number)}</p>
-      <ReviewForm lang={lang} order={{ number, token, name: o.name, city: o.city, items: left, shopOk: !reviewed.has(0) }} />
+      <ReviewForm lang={lang} order={{ number, token, name: o.name, city: o.city, items: pieces, shopDone: reviewed.has(0) }} />
     </>,
   )
 })

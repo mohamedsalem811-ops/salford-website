@@ -53,7 +53,7 @@ export const Shell = ({ title, children, nav }: { title: string; children: Child
             <a href="/admin/codes" class={nav === 'codes' ? 'on' : ''}>Discount codes</a>
             <a href="/admin/calendar" class={nav === 'calendar' ? 'on' : ''}>Calendar</a>
             <a href="/admin/delivery" class={nav === 'delivery' ? 'on' : ''}>Delivery</a>
-            <a href="/admin/reviews" class={nav === 'reviews' ? 'on' : ''}>Reviews</a>
+            <a href="/admin/reviews" class={nav === 'reviews' ? 'on' : ''} data-rv-count>Reviews</a>
             <a href="/admin/waitlist" class={nav === 'waitlist' ? 'on' : ''}>Waiting list</a>
             <a href="/admin/trust" class={nav === 'trust' ? 'on' : ''}>Trust page</a>
             <a href="/admin/settings" class={nav === 'settings' ? 'on' : ''}>Settings</a>

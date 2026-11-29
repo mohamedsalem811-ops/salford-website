@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import type { Env } from '../lib/db'
 import { getBrands, getSettings, fmtLyd, pName } from '../lib/db'
 import { lookOf } from '../lib/looks'
@@ -10,6 +11,7 @@ import { firstImage, mediaUrl } from '../lib/media'
 import { isLang, type Lang } from '../lib/i18n'
 import { normalizePhone, channelLinks, buildMessage, sha256hex, randomToken, trackUrl, loadOrderForCustomer, type OrderSum } from '../lib/orders'
 import { onSwitch, stripMetadata, photoType, MAX_REVIEW_PHOTO, WAITLIST_DAYS } from '../lib/r3'
+import { MAX_REVIEW_PHOTOS, parsePhotos, firstShownKey } from '../lib/r5'
 
 export { normalizePhone, channelLinks, buildMessage }
 
@@ -275,22 +277,23 @@ api.post('/remind', async (c) => {
 
 /**
  * A review: from a product page (anyone), or from the customer's own order link after delivery.
- * It shows only once the team approves it. Sent as a form (with an optional photo) or as JSON.
+ * It shows only once the team approves it. Sent as a form (with up to 3 photos, each in a field named "photo") or as JSON.
  */
 api.post('/reviews', async (c) => {
-  if (Number(c.req.header('content-length') ?? 0) > MAX_REVIEW_PHOTO + 64 * 1024) return c.json({ error: 'too_large' }, 413)
+  if (Number(c.req.header('content-length') ?? 0) > MAX_REVIEW_PHOTOS * MAX_REVIEW_PHOTO + 64 * 1024) return c.json({ error: 'too_large' }, 413)
   const f: Record<string, unknown> = {}
-  let photo: File | null = null
+  const photos: File[] = []
   try {
     if ((c.req.header('content-type') ?? '').includes('multipart/form-data')) {
       const fd = await c.req.formData()
       for (const [k, v] of fd.entries()) {
         const fv = v as unknown as File | string
-        if (k === 'photo') { if (typeof fv !== 'string' && fv.size) photo = fv }
+        if (k === 'photo') { if (typeof fv !== 'string' && fv.size) photos.push(fv) }
         else f[k] = v
       }
     } else Object.assign(f, await c.req.json())
   } catch { return c.json({ error: 'bad_request' }, 400) }
+  if (photos.length > MAX_REVIEW_PHOTOS) return c.json({ error: 'photos' }, 413)
   if (String(f.website ?? '')) return c.json({ error: 'bad_request' }, 400)
   const db = c.env.DB
   if (!(await switchOn(db, 'reviews_on'))) return c.json({ error: 'off' }, 403)
@@ -335,30 +338,36 @@ api.post('/reviews', async (c) => {
     }
   }
 
-  let bytes: Uint8Array | null = null
-  if (photo) {
-    if (photo.size > MAX_REVIEW_PHOTO) return c.json({ error: 'photo' }, 413)
-    bytes = stripMetadata(new Uint8Array(await photo.arrayBuffer()))
-    if (!bytes) return c.json({ error: 'photo' }, 415)
+  // every photo is checked before anything is saved; `n` tells the form which box to point at
+  const good: Uint8Array[] = []
+  for (const [n, photo] of photos.entries()) {
+    if (photo.size > MAX_REVIEW_PHOTO) return c.json({ error: 'photo', n }, 413)
+    const b = stripMetadata(new Uint8Array(await photo.arrayBuffer()))
+    if (!b) return c.json({ error: 'photo', n }, 415)
+    good.push(b)
   }
   const ipHash = await ipHashOf(c, 'sl-review:')
   if (await overLimit(db, 'review', ipHash, REVIEW_TRIES)) return c.json({ error: 'too_many' }, 429)
-  let key = ''
-  if (bytes) {
-    key = `rv/${randomToken().slice(0, 24)}`
-    await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: photoType(bytes) === 'webp' ? 'image/webp' : 'image/jpeg' } })
-  }
-  await db.prepare('INSERT INTO reviews (product_id, order_id, name, city, rating, text, photo_key, phone, lang, verified, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(pid, orderId, name, city, rating, text, key, phone, lang, verified, ipHash).run()
+  const saved = good.map((b) => ({ key: `rv/${randomToken().slice(0, 24)}`, hidden: 0, b }))
+  await Promise.all(saved.map((p) => c.env.MEDIA.put(p.key, p.b, { httpMetadata: { contentType: photoType(p.b) === 'webp' ? 'image/webp' : 'image/jpeg' } })))
+  const list = saved.map(({ key, hidden }) => ({ key, hidden }))
+  await db.prepare('INSERT INTO reviews (product_id, order_id, name, city, rating, text, photo_key, photos, phone, lang, verified, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(pid, orderId, name, city, rating, text, firstShownKey(list), JSON.stringify(list), phone, lang, verified, ipHash).run()
   return c.json({ ok: true })
 })
 
-/** A review photo, only while its review is approved (unapproved photos are never public). */
-api.get('/review-photo/:id{[0-9]+}', async (c) => {
+/**
+ * Photo `n` of a review, only while the review is approved and the photo is not hidden (unapproved photos are never public).
+ * Without `n`: the first photo on show (addresses from the previous build).
+ */
+const reviewPhoto = async (c: Context<{ Bindings: Env }>, id: number, n: number | null) => {
   const cat = await catalog(c)
-  const r = cat.reviews.find((x) => x.id === Number(c.req.param('id')))
-  if (!r || !r.photo_key) return c.notFound()
-  const obj = await c.env.MEDIA.get(r.photo_key)
+  const r = cat.reviews.find((x) => x.id === id)
+  if (!r) return c.notFound()
+  const list = parsePhotos(r.photos, r.photo_key)
+  const key = n === null ? firstShownKey(list) : list[n] && !list[n].hidden ? list[n].key : ''
+  if (!key) return c.notFound()
+  const obj = await c.env.MEDIA.get(key)
   if (!obj) return c.notFound()
   return new Response(obj.body, {
     headers: {
@@ -367,4 +376,6 @@ api.get('/review-photo/:id{[0-9]+}', async (c) => {
       'x-content-type-options': 'nosniff',
     },
   })
-})
+}
+api.get('/review-photo/:id{[0-9]+}', (c) => reviewPhoto(c, Number(c.req.param('id')), null))
+api.get('/review-photo/:id{[0-9]+}/:n{[0-2]}', (c) => reviewPhoto(c, Number(c.req.param('id')), Number(c.req.param('n'))))

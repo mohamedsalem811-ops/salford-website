@@ -220,6 +220,8 @@ Template gallery (owner picks one look per occasion): https://claude.ai/artifact
 - waitlist(id, product_id NULL, offer_id NULL, name, phone, created_at, notified_at, ip_hash)
 - reviews(id, product_id NULL, name, city, rating, text, photo_key, phone, verified, status[pending|approved|rejected], created_at, ip_hash)
 - attempts(kind, ip_hash, at): rate limits for code checks, waitlist and reviews
+- reviews += photos JSON `[{"key","hidden"}]`, up to 3 in the customer's order (photo_key stays = first photo on show) (0007)
+- orders += review_asked_at, review_reminded_at, review_skipped_at; indexes orders(status, id), order_items(order_id) (0007)
 - settings: trust page text/gallery JSON, delivery_on switch, review/waitlist switches
 
 ## Releases
@@ -245,6 +247,15 @@ Template gallery (owner picks one look per occasion): https://claude.ai/artifact
    - Tiers, gift, flash deals + counter, free delivery, teaser + remind-me, early access link.
    - Story/post image maker (admin canvas).
    - Admin preview mode, report, occasions calendar.
+5. **Review photos, asking, piece preview.** (live 29 Nov 2026)
+   - Up to 3 photos per review: resized on the phone (1600px, location data removed), kept in the order picked.
+     Bought pieces shown as photo cards; after one review it moves to the next piece.
+   - Product page "Customer photos" row + full-screen swipe viewer. The team can hide one photo and approve the rest.
+   - Admin → Reviews "Ready to ask": delivered ≥ 2 days ago, not asked, no review, link still valid.
+     One tap opens WhatsApp (names the piece, asks for 1–3 photos) and marks "Asked"; one reminder after 5 days, never more.
+     Skip + Undo, score line, "Reviews · N" in the menu.
+   - Piece preview sheet in admin (orders, reviews, ready list, waiting list, customers): photos, code, price paid vs today,
+     stock, removed pieces; "Open in shop", "Edit product", "Copy link".
 
 ## Per-release checklist
 typecheck + unit tests → deploy preview (test DB) → browser tests (iPhone/iPad/desktop, ar/en) incl. tamper tests →

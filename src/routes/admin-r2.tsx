@@ -8,6 +8,7 @@ import { fmtLyd, getSettings } from '../lib/db'
 import { STATUS_EN, isStatus, waCustomer } from '../lib/orders'
 import { loyaltyPctOf } from '../lib/checkout'
 import { Shell, libyaTime } from '../views/admin-shell'
+import { PeekThumb, orderPieces } from './admin-r5'
 
 type Vars = { admin: { id: number; email: string } }
 export const r2Pages = new Hono<{ Bindings: Env; Variables: Vars }>()
@@ -112,6 +113,7 @@ r2Pages.get('/customers/:phone{0[0-9]{9}}', async (c) => {
   const spent = delivered.reduce((t, o) => t + Number(o.total), 0)
   const live = orders.filter((o) => o.status !== 'cancelled').length
   const pct = loyaltyPctOf(s)
+  const pieces = await orderPieces(db, orders.map((o) => Number(o.id)))
   return c.html(
     <Shell title={String(orders[0].name)} nav="customers">
       <div class="a-head"><h1><bdi>{orders[0].name}</bdi>{live >= 2 ? <span class="tag ret">Returning</span> : null}</h1><a class="a-btn" href="/admin/customers">All customers</a></div>
@@ -130,12 +132,13 @@ r2Pages.get('/customers/:phone{0[0-9]{9}}', async (c) => {
       </div>
       <div class="a-table-wrap">
         <table class="a-table a-olist">
-          <thead><tr><th>Order</th><th>Date</th><th>Name used</th><th>Total</th><th>Status</th></tr></thead>
+          <thead><tr><th>Order</th><th>Date</th><th>Pieces</th><th>Name used</th><th>Total</th><th>Status</th></tr></thead>
           <tbody>
             {orders.map((o) => (
               <tr>
                 <td class="c-no"><a href={`/admin/orders/${o.id}`}><b>{o.number}</b></a>{o.discount_kind === 'loyalty' ? <span class="tag">Loyalty {o.loyalty}%</span> : null}</td>
                 <td class="c-date">{libyaTime(o.created_at)}</td>
+                <td class="c-pcs"><div class="pv-row">{(pieces.by.get(Number(o.id)) ?? []).map((i) => <PeekThumb size="s" it={i} img={pieces.thumbs.get(i.product_id)} />)}</div></td>
                 <td><bdi>{o.name}</bdi></td>
                 <td class="num">{fmtLyd(Number(o.total))} LYD</td>
                 <td class="c-st"><span class={`tag st-${o.status}`}>{stLabel(o.status)}</span>{Number(o.paid) ? <span class="tag st-paid">Paid</span> : null}</td>

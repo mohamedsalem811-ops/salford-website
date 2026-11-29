@@ -549,3 +549,89 @@ img.pimg.broken { opacity: 0; }
 .del-table tr.first td { border-top: 1px solid var(--line); } .del-table tbody tr:last-child td { border-bottom: 0; }
 .del-table td:first-child { font-weight: 600; } .del-table .num { white-space: nowrap; }
 .rules { margin: 0 0 18px; padding-inline-start: 20px; display: grid; gap: 8px; max-width: 65ch; }
+
+/* ---------- Release 5: up to 3 photos per review, customer photos row, full-screen viewer ---------- */
+/* the customer photos row at the top of the reviews */
+.cph { margin: 0 0 16px; }
+.cph-h { margin: 0 0 8px; font-size: 1rem; }
+.cph-row { list-style: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter) 6px; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.cph-row::-webkit-scrollbar { display: none; }
+.cph-row li { flex: none; scroll-snap-align: start; }
+.cph-b { display: block; width: 96px; height: 96px; border-radius: 12px; overflow: hidden; background: var(--soft); border: 1px solid var(--line); }
+.cph-b img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s; }
+@media (hover: hover) { .cph-b:hover img { transform: scale(1.05); } }
+.cph-b:focus-visible, .rv-ph:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
+/* photos inside one review */
+.rv-phs { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rv-phs.n1 { grid-template-columns: minmax(0, 1fr); }
+.rv-phs.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rv-phs .rv-ph { display: block; border-radius: 10px; overflow: hidden; background: var(--soft); aspect-ratio: 1; }
+.rv-phs.n1 .rv-ph { aspect-ratio: auto; max-height: 260px; justify-self: start; }
+.rv-phs .rv-ph img { display: block; width: 100%; height: 100%; max-height: none; border-radius: 0; object-fit: cover; }
+.rv-phs.n1 .rv-ph img { max-height: 260px; width: auto; max-width: 100%; }
+
+/* the customer's review page: which piece (photo cards) */
+.rv-pcs { border: 0; padding: 0; margin: 0; min-width: 0; }
+.rv-pcs legend { color: var(--muted); font-size: .9rem; margin-bottom: 6px; padding: 0; }
+.pcs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(132px, 44%), 1fr)); }
+.pc { position: relative; display: grid; gap: 6px; padding: 6px 6px 8px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+.pc input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pc-img { display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--soft); }
+.pc-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* "the shop in general" is a slim row under the pieces, not another big photo card */
+.pc-shop { grid-column: 1 / -1; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px; padding-inline-end: 12px; }
+.pc-shop .pc-img { width: 52px; display: grid; place-items: center; background: var(--soft); }
+.pc-shop .pc-img img { width: 82%; height: auto; object-fit: contain; }
+.pc-shop .pc-txt { font-size: .92rem; }
+.pc-shop .pc-ok { position: static; }
+.pc-txt { display: grid; gap: 1px; font-size: .86rem; line-height: 1.3; min-width: 0; }
+.pc-txt small { font-family: var(--f-brand); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-size: .72rem; }
+.pc-txt bdi { overflow-wrap: anywhere; }
+.pc-ok { display: none; position: absolute; top: 10px; inset-inline-start: 10px; background: var(--ok); color: #fff; font-size: .74rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+.pc:has(input:checked) { border-color: var(--mauve); box-shadow: 0 0 0 2px var(--mauve) inset; }
+.pc:has(input:focus-visible) { outline: 2px solid var(--mauve); outline-offset: 2px; }
+.pc.done { cursor: default; opacity: .62; }
+.pc.done .pc-img img { filter: grayscale(.5); }
+.pc.done .pc-ok { display: inline-block; }
+.rv-next { margin: 0; padding: 10px 14px; border-radius: 12px; background: #E8F4EC; color: var(--ok); font-weight: 600; }
+
+/* the 3 photo boxes */
+.rv-phin > span { color: var(--muted); }
+.phb { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 360px; }
+.phb-i { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #fff; border: 1.5px dashed var(--line); }
+.phb-i.next { border-color: var(--rose); }
+.phb-i.on { border-style: solid; }
+.phb-i.bad { border: 2px solid #B3261E; }
+.phb-i > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.phb-add { position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; color: var(--rose); }
+.phb-plus { font-size: 2rem; font-weight: 300; line-height: 1; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); }
+.phb-i:not(.next) .phb-plus { color: #D9B9C1; background: transparent; }
+.phb-add:has(input:focus-visible) { outline: 2px solid var(--mauve); outline-offset: -3px; border-radius: 12px; }
+.phb-x { position: absolute; top: 4px; inset-inline-end: 4px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(30, 22, 25, .62); color: #fff; font-size: 1.2rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.phb-x::after { content: ''; position: absolute; inset: -6px; } /* a bigger area to tap */
+.phb-i.wait { border-style: solid; }
+.phb-i.wait::after { content: ''; position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--mauve); animation: phb-spin .8s linear infinite; }
+@keyframes phb-spin { to { transform: rotate(360deg); } }
+
+/* full-screen viewer: swipe between photos, swipe down or × to close */
+html.rvv-open, html.rvv-open body { overflow: hidden; }
+.rvv { position: fixed; inset: 0; z-index: 70; background: #181114; color: #fff; overscroll-behavior: contain; animation: rvv-in .18s ease-out; }
+@keyframes rvv-in { from { opacity: 0; } }
+.rvv-track { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; transition: transform .2s; }
+.rvv-track::-webkit-scrollbar { display: none; }
+.rvv-s { flex: 0 0 100%; width: 100%; height: 100%; margin: 0; scroll-snap-align: center; scroll-snap-stop: always; display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: center; justify-items: center;
+  padding: calc(64px + env(safe-area-inset-top, 0px)) 12px calc(14px + env(safe-area-inset-bottom, 0px)); }
+.rvv-s img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; user-select: none; -webkit-user-drag: none; }
+.rvv-s figcaption { width: 100%; max-width: 620px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 12px 4px 0; font-size: .9rem; color: rgba(255, 255, 255, .86); }
+.rvv-st { color: #E6C277; letter-spacing: 1px; }
+.rvv-s figcaption b { font-weight: 600; color: #fff; }
+.rvv-pc { color: #F6D6DD; }
+.rvv-s figcaption q { flex-basis: 100%; quotes: none; color: rgba(255, 255, 255, .8); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rvv-x, .rvv-a { position: absolute; z-index: 2; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; cursor: pointer; display: grid; place-items: center; }
+.rvv-x { top: calc(12px + env(safe-area-inset-top, 0px)); inset-inline-end: 12px; width: 44px; height: 44px; font-size: 1.5rem; }
+.rvv-a { top: 50%; width: 44px; height: 44px; margin-top: -22px; font-size: 1.8rem; line-height: 1; }
+.rvv-p { left: 10px; } .rvv-n { right: 10px; }
+.rvv-c { position: absolute; z-index: 2; top: calc(22px + env(safe-area-inset-top, 0px)); left: 0; right: 0; margin: 0 auto; width: max-content; font-size: .86rem; font-variant-numeric: tabular-nums; padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, .14); }
+@media (hover: none) and (max-width: 700px) { .rvv-a { display: none; } } /* on phones you swipe */
+.rvv-x:focus-visible, .rvv-a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .rvv, .cph-b img, .rvv-track { animation: none; transition: none; } }

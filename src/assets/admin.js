@@ -572,12 +572,18 @@
     var rv = e.target.closest('[data-rv]');
     if (rv) {
       var p = rv.getAttribute('data-rv').split(':'), del = p[1] === 'delete';
-      if (del && !confirm('Delete this review for good? Its photo is deleted too.')) return;
-      if (p[1] === 'approve_nophoto' && !confirm('The photo will be deleted. Continue?')) return;
+      var rvCard = rv.closest('[data-review]'), many = Number(rv.getAttribute('data-rv-n')) > 1, live = !!rvCard && !$('[data-rv$=":approve"]', rvCard);
+      if (del && !confirm('Delete this review for good? Its photos are deleted too.')) return;
+      if (p[1] === 'approve_nophoto' && !confirm((many ? 'All the photos of this review will be deleted for good' : 'The photo will be deleted for good') + (live ? '. The review stays on the site.' : ', and the review approved.') + ' Continue?')) return;
       rv.disabled = true;
       (del ? api('DELETE', '/reviews/' + p[0]) : api('POST', '/reviews/' + p[0], { action: p[1] })).then(function () {
-        var card = rv.closest('[data-review]'); if (card) card.hidden = true;
-        toast({ approve: 'Approved: it is on the site', approve_nophoto: 'Approved without the photo', reject: 'Hidden from the site', 'delete': 'Deleted' }[p[1]] || 'Saved');
+        if (rvCard && p[1] === 'approve_nophoto' && live) {
+          // an approved review keeps its place; only its photos go
+          $$('[data-rv-photos], [data-rv-photos] + .a-muted', rvCard).forEach(function (x) { x.parentNode.removeChild(x); });
+          rv.parentNode.removeChild(rv); toast(many ? 'Photos deleted' : 'Photo deleted'); return;
+        }
+        if (rvCard) rvCard.hidden = true;
+        toast({ approve: 'Approved: it is on the site', approve_nophoto: many ? 'Approved without the photos' : 'Approved without the photo', reject: 'Hidden from the site', 'delete': 'Deleted' }[p[1]] || 'Saved');
       }).catch(function (err) { rv.disabled = false; toast(err.message, true); });
     }
   });
@@ -610,4 +616,167 @@
         .catch(function (err) { formErr(tf, err.message); }).then(function () { saving(tf, false); });
     });
   }
+  /* ---------- Release 5: Ready to ask, menu count, review photos, mini product preview ---------- */
+  var TODO = 'salford.rvTodo';
+  function todoStale() { try { sessionStorage.removeItem(TODO); } catch (x) { /* private mode */ } }
+  (function navCount() {
+    var link = $('[data-rv-count]');
+    if (!link) return;
+    var put = function (d) {
+      var n = Number(d && d.total) || 0;
+      link.textContent = 'Reviews' + (n ? ' · ' + n : '');
+      link.title = n ? [d.ask ? d.ask + ' to ask' : '', d.approve ? d.approve + ' to approve' : ''].filter(Boolean).join(', ') : '';
+    };
+    var c = null;
+    try { c = JSON.parse(sessionStorage.getItem(TODO) || 'null'); } catch (x) { c = null; }
+    if (c && Date.now() - c.t < 60000 && !/^\/admin\/reviews/.test(location.pathname)) { put(c.d); return; }
+    api('GET', '/reviews/todo').then(function (d) { put(d); try { sessionStorage.setItem(TODO, JSON.stringify({ t: Date.now(), d: d })); } catch (x) { /* ignore */ } }).catch(function () { /* the menu still works */ });
+  })();
+  /** A toast with one button (Undo). */
+  function toastDo(m, label, fn) {
+    var el = $('.toast'); el.className = 'toast'; el.textContent = m + ' ';
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'toast-do'; b.textContent = label;
+    b.addEventListener('click', function () { el.hidden = true; fn(); });
+    el.appendChild(b); el.hidden = false; clearTimeout(tt); tt = setTimeout(function () { el.hidden = true; }, 7000);
+  }
+  var shortDay = function () { try { return new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Tripoli' }); } catch (x) { return 'today'; } };
+  function askCount(panel, by) {
+    var tag = panel && $('h2 .tag', panel);
+    if (!tag) return;
+    var n = Math.max(0, (parseInt(tag.getAttribute('data-n') || tag.textContent, 10) || 0) + by);
+    tag.setAttribute('data-n', String(n));
+    tag.className = 'tag ' + (n ? 'warn' : 'ok'); tag.textContent = n ? n + ' to send' : 'All done';
+  }
+  function askPost(id, what) { todoStale(); return api('POST', '/orders/' + id + '/review-ask', { do: what }); }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-ask]');
+    if (!a) return;
+    var p = a.getAttribute('data-ask').split(':'), id = p[0], what = p[1], row = a.closest('[data-ask-row]'), panel = a.closest('[data-ask-panel]');
+    if (a.tagName !== 'A') e.preventDefault(); // a link still opens WhatsApp; it is marked at the same time
+    if (a.getAttribute('aria-busy') === 'true') return;
+    a.setAttribute('aria-busy', 'true');
+    var counted = row && (a.classList.contains('p') || what === 'remind') && !row.closest('details');
+    askPost(id, what).then(function () {
+      if (what === 'skip') {
+        if (row) row.hidden = true;
+        if (counted || (row && !row.closest('details') && $('a.p[data-ask]', row))) askCount(panel, -1);
+        toastDo('Skipped: this order won’t be suggested again.', 'Undo', function () {
+          askPost(id, 'unskip').then(function () { if (row) { row.hidden = false; if (!row.closest('details') && $('a.p[data-ask]', row)) askCount(panel, 1); } toast('Back in the list'); }).catch(function (err) { toast(err.message, true); });
+        });
+        return;
+      }
+      if (row) {
+        a.removeAttribute('aria-busy'); // so the buttons brought back by Undo work again
+        var box = $('.ask-do', row), before = box.innerHTML;
+        box.innerHTML = '<span class="tag ok">' + (what === 'remind' ? 'Reminder sent ✓' : 'Asked ✓') + '</span> <button type="button" class="a-btn ghost sm" data-ask-undo>Undo</button>';
+        row.classList.add('done');
+        if (counted) askCount(panel, -1);
+        $('[data-ask-undo]', box).addEventListener('click', function () {
+          askPost(id, what === 'remind' ? 'unremind' : 'unask').then(function () { box.innerHTML = before; row.classList.remove('done'); if (counted) askCount(panel, 1); toast('Undone'); }).catch(function (err) { toast(err.message, true); });
+        });
+      } else {
+        var st = $('[data-ask-state]');
+        if (st) st.innerHTML = '<span class="tag">' + (what === 'remind' ? 'Reminder sent ' : 'Asked ') + esc(shortDay()) + '</span>';
+        if (what === 'remind') a.hidden = true;
+        else { a.classList.remove('p'); a.textContent = 'Ask again'; }
+        toast(what === 'remind' ? 'Marked: reminder sent' : 'Marked as asked');
+      }
+    }).catch(function (err) { toast(err.message, true); }).then(function () { a.removeAttribute('aria-busy'); });
+  });
+
+  /* hide one photo of a review (it stays private and can be shown again) */
+  var approveLabel = function (shown, total) { return !total ? 'Approve' : !shown ? 'Approve (no photos on show)' : shown === 1 ? (total === 1 ? 'Approve with photo' : 'Approve with 1 photo') : 'Approve with ' + shown + ' photos'; };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rv-ph]');
+    if (!b || b.disabled) return;
+    var p = b.getAttribute('data-rv-ph').split(':'), hide = b.getAttribute('aria-pressed') !== 'true', li = b.closest('li');
+    b.disabled = true;
+    api('POST', '/reviews/' + p[0], { action: 'photo', n: Number(p[1]), hidden: hide }).then(function (d) {
+      li.classList.toggle('off', hide);
+      b.setAttribute('aria-pressed', hide ? 'true' : 'false'); b.textContent = hide ? 'Show it' : 'Hide this photo';
+      var tag = $('.rv-ph-tag', li); if (tag) tag.textContent = hide ? 'Hidden' : 'Photo ' + (Number(p[1]) + 1);
+      var card = b.closest('[data-review]'), ap = card && $('[data-rv$=":approve"]', card);
+      if (ap) ap.textContent = approveLabel(d.shown, d.total);
+      toast(hide ? 'Photo hidden: only the team can see it' : 'Photo will show on the site');
+    }).catch(function (err) { toast(err.message, true); }).then(function () { b.disabled = false; });
+  }, true);
+  // keep the menu count fresh after approving, rejecting or deleting a review
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-rv]')) todoStale(); }, true);
+
+  /* ---------- the mini product preview (a sheet; the page stays where it is) ---------- */
+  var pv = null, pvOpener = null, pvSeq = 0;
+  var lyd = function (dirham) { var v = Number(dirham) / 1000; return v.toLocaleString('en-US', { maximumFractionDigits: v % 1 === 0 ? 0 : 3 }) + ' LYD'; };
+  var STATE = { in_stock: ['ok', 'In stock'], sold_out: ['warn', 'Sold out'], hidden: ['', 'Hidden from the shop'], deleted: ['bad', 'Removed from the shop'] };
+  function pvSheet() {
+    if (pv) return pv;
+    pv = document.createElement('dialog');
+    pv.className = 'pv'; pv.setAttribute('aria-labelledby', 'pv-title');
+    pv.innerHTML = '<div class="pv-in"><span class="pv-grab" aria-hidden="true"></span><button type="button" class="pv-x" aria-label="Close" data-pv-close>×</button><div class="pv-body"></div></div>';
+    pv.addEventListener('click', function (e) {
+      if (e.target === pv || e.target.closest('[data-pv-close]')) { pv.close(); return; }
+      var cp = e.target.closest('[data-pv-copy]');
+      if (cp) {
+        var url = location.origin + cp.getAttribute('data-pv-copy');
+        (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { cp.textContent = 'Copied ✓'; setTimeout(function () { cp.textContent = 'Copy link'; }, 1600); }, function () { window.prompt('Copy the link:', url); });
+      }
+      var dot = e.target.closest('[data-pv-dot]');
+      if (dot) { var tr = $('.pv-tr', pv); tr.scrollTo({ left: Number(dot.getAttribute('data-pv-dot')) * tr.clientWidth, behavior: 'smooth' }); }
+    });
+    pv.addEventListener('close', function () { document.documentElement.classList.remove('pv-open'); if (pvOpener && pvOpener.focus) pvOpener.focus({ preventScroll: true }); });
+    // swipe the sheet down to close it (on the handle, the photos' top area or the text, not while scrolling the text)
+    var y0 = null, dy = 0, inner = $('.pv-in', pv);
+    pv.addEventListener('touchstart', function (e) { var body = $('.pv-body', pv); y0 = e.touches.length === 1 && (!body.contains(e.target) || body.scrollTop <= 0) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    pv.addEventListener('touchmove', function (e) { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy > 8) { inner.style.transition = 'none'; inner.style.transform = 'translateY(' + dy + 'px)'; } }, { passive: true });
+    pv.addEventListener('touchend', function () { if (y0 === null) return; y0 = null; inner.style.transition = ''; inner.style.transform = ''; if (dy > 90) pv.close(); dy = 0; });
+    document.body.appendChild(pv);
+    return pv;
+  }
+  function pvRender(btn, d) {
+    var g = function (k) { return btn.getAttribute('data-pv-' + k) || ''; };
+    var gone = !d || d.state === 'deleted';
+    var photos = d && d.photos && d.photos.length ? d.photos : (g('img') ? [{ s: g('img') }] : []);
+    var st = STATE[d ? d.state : 'deleted'];
+    var paid = g('paid'), h = '';
+    h += '<div class="pv-ph">' + (photos.length ? '<div class="pv-tr" dir="ltr">' + photos.map(function (ph, i) { return '<img src="' + esc(ph.s) + '" alt="' + (i ? '' : esc((d && d.name) || g('name'))) + '"' + (i > 1 ? ' loading="lazy"' : '') + (ph.w && ph.h ? ' width="' + ph.w + '" height="' + ph.h + '"' : '') + '>'; }).join('') + '</div>' : '<div class="pv-none">No photo</div>') +
+      (photos.length > 1 ? '<p class="pv-dots" dir="ltr">' + photos.map(function (_, i) { return '<button type="button" data-pv-dot="' + i + '" aria-label="Photo ' + (i + 1) + '"' + (i ? '' : ' aria-current="true"') + '></button>'; }).join('') + '</p>' : '') + '</div>';
+    h += '<div class="pv-txt">';
+    h += '<p class="pv-br">' + esc((d && d.brand) || g('brand')) + '</p><h2 id="pv-title" dir="auto">' + esc((d && d.name) || g('name')) + '</h2>';
+    if (d && d.name_ar) h += '<p class="pv-ar" dir="rtl">' + esc(d.name_ar) + '</p>';
+    h += '<p class="pv-code"><code>' + esc((d && d.code) || g('code')) + '</code><span class="tag ' + st[0] + '">' + st[1] + '</span></p>';
+    if (gone) h += '<p class="pv-gone">' + (d && d.deleted_at ? 'Removed on ' + esc(d.deleted_at) + '. ' : 'This piece is no longer in the shop. ') + 'What the customer bought is shown from the order.' + '</p>';
+    h += '<dl class="pv-pr">';
+    if (g('gift')) h += '<div><dt>They paid</dt><dd><span class="tag ret">Free gift</span></dd></div>';
+    else if (paid) h += '<div><dt>They paid</dt><dd>' + lyd(paid) + '</dd></div>';
+    if (d && !gone) {
+      h += '<div><dt>Today</dt><dd>' + esc(d.today_txt) + ' LYD' + (d.pct ? ' <span class="tag ok">−' + d.pct + '% offer</span>' : '') + (d.today !== d.price ? '<br><s class="a-muted">' + esc(d.price_txt) + '</s>' : '') + '</dd></div>';
+      if (paid && !g('gift')) { var diff = d.today - Number(paid); if (diff) h += '<div><dt>Change</dt><dd class="a-muted">' + (diff > 0 ? '+' : '−') + lyd(Math.abs(diff)) + (diff > 0 ? ' more now' : ' less now') + '</dd></div>'; }
+    }
+    h += '</dl>';
+    if (d) h += '<p class="pv-facts">' + [d.sold + ' sold', d.waiting ? d.waiting + ' waiting for it' : '', d.reviews ? '★ ' + d.rating + ' · ' + d.reviews + ' review' + (d.reviews === 1 ? '' : 's') : 'No reviews yet'].filter(Boolean).map(esc).join(' · ') + '</p>';
+    h += '<div class="pv-do">';
+    if (d && d.state !== 'deleted') {
+      if (d.state === 'in_stock' || d.state === 'sold_out') h += '<a class="a-btn p" href="' + esc(d.shop) + '" target="_blank" rel="noopener">Open in shop ↗</a>';
+      h += '<a class="a-btn" href="' + esc(d.edit) + '">Edit product</a>';
+      if (d.state !== 'hidden') h += '<button type="button" class="a-btn" data-pv-copy="' + esc(d.shop) + '">Copy link</button>';
+    } else if (d) h += '<a class="a-btn" href="/admin?show=deleted">Deleted products</a>';
+    h += '</div></div>';
+    $('.pv-body', pv).innerHTML = h;
+    var tr = $('.pv-tr', pv), dots = $$('[data-pv-dot]', pv);
+    if (tr && dots.length) tr.addEventListener('scroll', function () { var i = Math.round(tr.scrollLeft / Math.max(tr.clientWidth, 1)); dots.forEach(function (x, j) { if (j === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); }); }, { passive: true });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-pv]');
+    if (!btn) return;
+    e.preventDefault();
+    var sheet = pvSheet(), seq = ++pvSeq;
+    pvOpener = btn;
+    $('.pv-body', sheet).innerHTML = '<p class="a-muted pv-wait">Loading…</p>';
+    if (!sheet.open) { if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); }
+    document.documentElement.classList.add('pv-open');
+    api('GET', '/products/' + btn.getAttribute('data-pv') + '/peek').then(function (d) { if (seq === pvSeq) pvRender(btn, d); }, function (err) {
+      if (seq !== pvSeq) return;
+      if (err.status === 404) pvRender(btn, null);
+      else $('.pv-body', sheet).innerHTML = '<p class="pv-gone">Could not load the piece: ' + esc(err.message) + '</p>';
+    });
+  });
 })();
