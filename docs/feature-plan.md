@@ -260,6 +260,14 @@ Template gallery (owner picks one look per occasion): https://claude.ai/artifact
      "Reviews · N" updates right after Ask/Skip/Undo; the photo viewer keeps the keyboard inside it; review photos are
      cached 10 minutes (a hidden photo stops showing sooner); review photo rows stay phone-sized on desktop;
      the "Done" badge on reviewed pieces stays crisp; "Asked 5 Dec" dates; "LYD" on the crossed-out price in the preview.
+   - Layout polish (29 Nov 2026), every page checked on iPhone SE, iPhone, iPad (both ways), desktop and wide, ar + en:
+     shop: mixed Arabic/English text no longer jumps; bigger chips, size boxes and +/− buttons; delivery page as city
+     cards; product page in two columns on iPad portrait; cart "remove" link clear of the − button; «» around Arabic
+     search words; contact page without the repeated footer banner; code box hint not in capitals.
+     Admin: offers, codes and customers become small cards on a phone; order pieces show the brand above the name;
+     orders list keeps number and date on one line on iPad; average order in whole LYD; empty lists say so;
+     every button, box and link is finger-sized on iPad/iPhone; delivery areas give the names the room.
+     Data: two product codes saved as "SKU 2…" now hold just the number.
 
 ## Per-release checklist
 typecheck + unit tests → deploy preview (test DB) → browser tests (iPhone/iPad/desktop, ar/en) incl. tamper tests →

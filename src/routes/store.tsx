@@ -5,11 +5,11 @@ import { currentAdmin } from '../lib/auth'
 import type { Env, Brand, ProductWithMedia } from '../lib/db'
 import { pName, pShort, pDesc, fmtLyd } from '../lib/db'
 import { catalog, listFrom, productFrom, offerNow, teaserNow, earlyOf, attachFlash, FLASH_SQL, EARLY_COOKIE, type Catalog } from '../lib/catalog'
-import type { Offer, Flash } from '../lib/pricing'
+import type { Offer, Flash, Area } from '../lib/pricing'
 import { shopPrice, inScope, parseScope, discountable, isEarlyNow, tiersOf } from '../lib/pricing'
 import { OfferBanner, TeaserBanner, isoUtc } from '../views/offer'
 import { t, isLang, CITIES_AR, type Lang } from '../lib/i18n'
-import { Layout, Grid, Price, Pic, Icons, bname, type PageMeta } from '../views/layout'
+import { Layout, Grid, Price, Pic, Icons, bname, bidi, type PageMeta } from '../views/layout'
 import { mediaUrl, srcset, youtubeId, firstImage, absUrl } from '../lib/media'
 import { loadOrderForCustomer, channelLinks, waNumber, igHandle, sumRows, lineValue, isStatus, STATUS_WORDS, type Status, type OrderEvent } from '../lib/orders'
 import { onSwitch, stars, parseGallery, type Review } from '../lib/r3'
@@ -252,7 +252,7 @@ async function listing(c: C, lang: Lang, brandId?: string) {
     const s = p.toString()
     return `/${lang}${basePath}${s ? `?${s}` : ''}`
   }
-  const title = q ? `“${q}”` : brand ? brand.name : cat ? (lang === 'ar' ? cats.find((x) => x.id === cat)?.name_ar : cats.find((x) => x.id === cat)?.name_en) ?? tr.shop : tr.shop
+  const title = q ? (lang === 'ar' ? `«${q}»` : `“${q}”`) : brand ? brand.name : cat ? (lang === 'ar' ? cats.find((x) => x.id === cat)?.name_ar : cats.find((x) => x.id === cat)?.name_en) ?? tr.shop : tr.shop
   return render(c, { lang, path: basePath, title, active: brandId ? 'brands' : 'shop', desc: brand ? (lang === 'ar' ? brand.story_ar : brand.story_en) : undefined }, b, (
     <>
       {brand ? (
@@ -316,9 +316,12 @@ function Gallery({ p, lang }: { p: ProductWithMedia; lang: Lang }) {
   const tr = t(lang)
   const name = pName(p, lang)
   const media = p.media
+  // the frame takes the first photo's shape (most are square), kept between 3:4 and 1:1 so no photo gets bands; site.js corrects it once the photo loads
+  const first = media.find((m) => m.kind === 'image')
+  const ga = first && first.width && first.height ? Math.min(1, Math.max(0.75, first.width / first.height)) : 1
   return (
     <div class="gallery">
-      <div class="g-track" data-gallery tabindex={0} aria-label={name}>
+      <div class="g-track" data-gallery tabindex={0} aria-label={name} style={`--ga:${ga.toFixed(3)}`}>
         {media.map((m, i) => {
           if (m.kind === 'video') {
             return (
@@ -340,7 +343,7 @@ function Gallery({ p, lang }: { p: ProductWithMedia; lang: Lang }) {
           }
           return (
             <div class="g-item">
-              <img class="pimg" src={mediaUrl(m, 900)} srcset={srcset(m)} sizes="(min-width: 900px) 50vw, 100vw" alt={`${name} ${i + 1}`} loading={i ? 'lazy' : 'eager'} decoding="async" data-zoom={mediaUrl(m, 1800)} width="800" height="1000" />
+              <img class="pimg" src={mediaUrl(m, 900)} srcset={srcset(m)} sizes="(min-width: 768px) 50vw, 100vw" alt={`${name} ${i + 1}`} loading={i ? 'lazy' : 'eager'} decoding="async" data-zoom={mediaUrl(m, 1800)} width="900" height={Math.round(900 / ga)} />
             </div>
           )
         })}
@@ -819,7 +822,7 @@ store.get('/:lang{(?:ar|en)}/order/:num', async (c) => {
         {v.info.lines.map((l) => (
           <div class={Number(l.is_gift) ? 'r-gift' : undefined}><span><bdi>{Number(l.is_gift) ? '🎁 ' : ''}{l.brand} · {l.name}</bdi>{l.qty > 1 ? ` × ${l.qty}` : ''}</span><span>{lineValue(l, lang, !!v.info.sum)}</span></div>
         ))}
-        {sumRows(v.info).map((r) => <div class={`r-${r.kind}`}><span>{r.label}</span><span>{r.value}</span></div>)}
+        {sumRows({ ...v.info, lang }).map((r) => <div class={`r-${r.kind}`}><span>{r.label}</span><span>{r.value}</span></div>)}
         <div class="tot"><span>{tr.total}</span><span>{fmtLyd(v.info.total)} {cur}</span></div>
       </div>
       <a class="btn ghost wide" href={`/${lang}/`}>{tr.keepShopping}</a>
@@ -883,6 +886,34 @@ function DeliveryInfo({ b, lang }: { b: Base; lang: Lang }) {
   const offerName = b.offer && b.offer.free_delivery ? (lang === 'ar' ? b.offer.name_ar || b.offer.name_en : b.offer.name_en || b.offer.name_ar) : ''
   const cities = b.cat.cities.map((city) => ({ city, areas: b.cat.areas.filter((a) => a.city_id === city.id) })).filter((x) => x.areas.length)
   const fee = (v: number | null) => (v === null || v === undefined ? tr.delAgreed : v === 0 ? tr.freeShort : `${fmtLyd(v)} ${tr.currency}`)
+  const time = (a: Area) => (lang === 'ar' ? a.time_ar || a.time_en : a.time_en || a.time_ar) || ''
+  // one card per city with several areas, and one for the cities priced as a single place ("Other cities");
+  // inside a card the places are listed under each price (and time), cheapest first, so the page stays short on a phone
+  type Place = { label: string; a: Area }
+  const groups: { head: string; one: boolean; places: Place[] }[] = []
+  for (const { city, areas } of cities) {
+    if (areas.length > 1) {
+      groups.push({ head: nm(city), one: false, places: areas.map((a) => ({ label: nm(a), a })) })
+      continue
+    }
+    const a = areas[0]
+    const place = { label: a.name_en === 'All areas' ? nm(city) : `${nm(city)} · ${nm(a)}`, a }
+    const last = groups[groups.length - 1]
+    if (last && last.one) last.places.push(place)
+    else groups.push({ head: '', one: true, places: [place] })
+  }
+  if (groups.some((x) => !x.one)) for (const g of groups) if (g.one) g.head = tr.delOther
+  const rank = (v: number | null) => (v === null || v === undefined ? Infinity : v)
+  const tiers = (places: Place[]) => {
+    const m = new Map<string, { price: number | null; time: string; names: string[] }>()
+    for (const { label, a } of places) {
+      const k = `${a.price ?? ''}|${time(a)}`
+      if (!m.has(k)) m.set(k, { price: a.price ?? null, time: time(a), names: [] })
+      m.get(k)!.names.push(label)
+    }
+    return [...m.values()].sort((x, y) => rank(x.price) - rank(y.price))
+  }
+  const sep = lang === 'ar' ? '، ' : ', '
   return (
     <>
       {on && cities.length ? (
@@ -890,20 +921,18 @@ function DeliveryInfo({ b, lang }: { b: Base; lang: Lang }) {
           <h2 class="h">{tr.delTable}</h2>
           {min ? <p class="para del-free">{tr.delFreeFrom(fmtLyd(min))}</p> : null}
           {b.offer && b.offer.free_delivery ? <p class="para del-free">{tr.delFreeOffer(offerName || '')}</p> : null}
-          <div class="del-wrap">
-            <table class="del-table">
-              <thead><tr><th>{tr.delCity}</th><th>{tr.delArea}</th><th>{tr.delPrice}</th><th>{tr.delTime}</th></tr></thead>
-              <tbody>
-                {cities.flatMap(({ city, areas }) => areas.map((a, i) => (
-                  <tr class={i ? '' : 'first'}>
-                    <td>{i ? '' : nm(city)}</td>
-                    <td>{a.name_en === 'All areas' ? (lang === 'ar' ? 'كل المناطق' : 'All areas') : nm(a)}</td>
-                    <td class="num">{fee(a.price)}</td>
-                    <td>{(lang === 'ar' ? a.time_ar || a.time_en : a.time_en || a.time_ar) || '—'}</td>
-                  </tr>
-                )))}
-              </tbody>
-            </table>
+          <div class="del-grid">
+            {groups.map((g) => (
+              <section class="del-grp">
+                {g.head ? <h3>{g.head}</h3> : null}
+                {tiers(g.places).map((x) => (
+                  <div class="del-tier">
+                    <p class="del-fee"><b class={x.price === null ? '' : 'num'}>{fee(x.price)}</b>{x.time ? <span>{x.time}</span> : null}</p>
+                    <p class="del-names">{x.names.map((n, i) => <>{i ? sep : ''}<span>{n}</span></>)}</p>
+                  </div>
+                ))}
+              </section>
+            ))}
           </div>
         </>
       ) : null}
@@ -915,7 +944,7 @@ function DeliveryInfo({ b, lang }: { b: Base; lang: Lang }) {
         <li>{tr.delR4}</li>
         {on ? <li>{tr.delR5}</li> : null}
       </ul>
-      <p><a href={`/${lang}/page/trust`}>{tr.trustMore}</a></p>
+      <p><a class="golink" href={`/${lang}/page/trust`}>{tr.trustMore}</a></p>
     </>
   )
 }
@@ -942,7 +971,7 @@ function TrustPage({ b, lang }: { b: Base; lang: Lang }) {
           <li class="info-row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg><span><b>{h}</b>{sub}</span></li>
         ))}
       </ul>
-      {extra ? extra.split('\n').map((l) => (l.trim() ? <p class="para" dir="auto">{l}</p> : null)) : null}
+      {extra ? extra.split('\n').map((l) => (l.trim() ? <p class="para" dir="auto">{bidi(l, lang)}</p> : null)) : null}
       {gallery.length ? (
         <>
           <h2 class="h">{tr.trustGallery}</h2>
@@ -1022,7 +1051,7 @@ store.get('/:lang{(?:ar|en)}/page/:slug', async (c) => {
   return render(c, { lang, path: `/page/${slug}`, title }, b, (
     <section class="wrap narrow sec">
       <h1 class="h1">{title}</h1>
-      {text.split('\n').map((l) => <p class="para">{l}</p>)}
+      {text.split('\n').map((l) => (l.trim() ? <p class="para">{bidi(l, lang)}</p> : null))}
       {slug === 'delivery' ? <DeliveryInfo b={b} lang={lang} /> : null}
       {slug === 'contact' ? (
         <div class="sends">
