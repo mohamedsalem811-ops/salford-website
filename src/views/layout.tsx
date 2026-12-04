@@ -9,6 +9,7 @@ import { assetPath } from '../lib/assets'
 import type { Offer } from '../lib/pricing'
 import { shopPrice } from '../lib/pricing'
 import { OfferHead, OfferStrip, OfferBadge, TeaserStrip } from './offer'
+import { Html } from './html'
 
 declare const __BUILD__: string
 export const V = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'
@@ -84,7 +85,7 @@ export function Layout(props: PageMeta & { brands: Brand[]; settings: Record<str
     st.pay_lypay !== '0' ? { i: I.phone, l: tr.payLypay } : null,
   ].filter(Boolean) as { i: unknown; l: string }[]
   return (
-    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+    <Html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -175,6 +176,7 @@ export function Layout(props: PageMeta & { brands: Brand[]; settings: Record<str
                 <a href={`/${lang}/page/about`}>{tr.about}</a>
                 <a href={`/${lang}/page/delivery`}>{tr.deliveryReturns}</a>
                 <a href={`/${lang}/page/trust`}>{tr.trust}</a>
+                {props.settings.so_on === '1' ? <a href={`/${lang}/special`}>{lang === 'ar' ? 'طلب خاص' : 'Special order'}</a> : null}
                 <a href={`/${lang}/page/contact`}>{tr.contact}</a>
               </nav>
               <div class="fcol fpay">
@@ -198,7 +200,7 @@ export function Layout(props: PageMeta & { brands: Brand[]; settings: Record<str
         <div class="toast" role="status" aria-live="polite" hidden></div>
         <script src={assetPath('site.js', V)} defer></script>
       </body>
-    </html>
+    </Html>
   )
 }
 

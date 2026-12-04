@@ -781,4 +781,163 @@
       else $('.pv-body', sheet).innerHTML = '<p class="pv-gone">Could not load the piece: ' + esc(err.message) + '</p>';
     });
   });
+  /* ---------- Release 6: special orders ---------- */
+  var SO_TODO = 'salford.soTodo';
+  function soCount(fresh) {
+    var link = $('[data-so-count]');
+    if (!link) return;
+    var put = function (d) {
+      var n = Number(d && d.total) || 0;
+      link.textContent = 'Special orders' + (n ? ' · ' + n : '');
+      link.title = n ? [d.price ? d.price + ' to price' : '', d.deposit ? d.deposit + ' deposits to collect' : '', d.ord ? d.ord + ' to order' : ''].filter(Boolean).join(', ') : '';
+    };
+    var c = null;
+    try { c = JSON.parse(sessionStorage.getItem(SO_TODO) || 'null'); } catch (x) { c = null; }
+    if (!fresh && c && Date.now() - c.t < 60000 && !/^\/admin\/special/.test(location.pathname)) { put(c.d); return; }
+    api('GET', '/special/todo').then(function (d) { put(d); try { sessionStorage.setItem(SO_TODO, JSON.stringify({ t: Date.now(), d: d })); } catch (x) { /* ignore */ } }).catch(function () { /* the menu still works */ });
+  }
+  soCount(false);
+  function soDone(m) { try { sessionStorage.removeItem(SO_TODO); } catch (x) { /* ignore */ } toast(m || 'Saved'); setTimeout(function () { location.reload(); }, 500); }
+  function soFail(err) { toast(err.message, true); }
+  /** Typed money: '1,250.5' → 1250.5 (NaN when empty or wrong). */
+  function soNum(v) { var s = String(v == null ? '' : v).trim().replace(/,/g, ''); return s === '' ? NaN : Number(s); }
+  function soLyd(n) { return (Math.round(n * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' LYD'; }
+
+  /* the price calculator and the totals, live */
+  var quote = $('[data-so-quote]');
+  if (quote) {
+    var pct = Number(quote.getAttribute('data-pct')) || 65;
+    var calcOf = function (fs) {
+      var g = function (n) { var v = soNum(fs.querySelector('[name="' + n + '"]').value); return isFinite(v) && v > 0 ? v : 0; };
+      var cost = g('supplier') * g('rate') + g('shipping'), step = g('round') || 1;
+      var sugg = cost ? Math.ceil(cost * (1 + g('margin') / 100) / step - 1e-9) * step : 0;
+      return { cost: cost, sugg: sugg, profit: sugg - cost };
+    };
+    var redraw = function () {
+      var total = 0;
+      $$('.so-calc', quote).forEach(function (fs) {
+        var k = calcOf(fs);
+        $('[data-cost]', fs).textContent = k.cost ? soLyd(k.cost) : '—';
+        $('[data-sugg]', fs).textContent = k.sugg ? soLyd(k.sugg) : '—';
+        $('[data-profit]', fs).textContent = k.sugg ? soLyd(k.profit) : '—';
+        $('[data-use]', fs).disabled = !k.sugg;
+        var p = soNum(fs.querySelector('[name="price"]').value);
+        if (isFinite(p) && p > 0) total += p * (Number(fs.getAttribute('data-qty')) || 1);
+      });
+      var dep = Math.ceil(total * pct / 100 - 1e-9);
+      var fee = soNum(quote.elements.fee.value);
+      $('[data-total]', quote).textContent = soLyd(total);
+      $('[data-dep]', quote).textContent = soLyd(dep);
+      $('[data-rest]', quote).textContent = soLyd(Math.max(0, total - dep) + (isFinite(fee) ? fee : 0)) + (isFinite(fee) ? '' : ' + delivery');
+    };
+    quote.addEventListener('input', redraw);
+    quote.addEventListener('change', redraw);
+    quote.addEventListener('click', function (e) {
+      var u = e.target.closest('[data-use]');
+      if (!u) return;
+      var fs = u.closest('.so-calc'), k = calcOf(fs);
+      if (k.sugg) { fs.querySelector('[name="price"]').value = String(k.sugg); redraw(); }
+    });
+    redraw();
+    quote.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var items = $$('.so-calc', quote).map(function (fs) {
+        var v = function (n) { return fs.querySelector('[name="' + n + '"]').value; };
+        return { id: Number(fs.getAttribute('data-item')), price: v('price'), calc: { supplier: soNum(v('supplier')) || 0, currency: v('currency'), rate: soNum(v('rate')) || 0, shipping: soNum(v('shipping')) || 0, margin: soNum(v('margin')) || 0, round: Number(v('round')) || 1 } };
+      });
+      var f = quote.elements, btn = $('button[type="submit"]', quote);
+      btn.disabled = true;
+      api('POST', '/special/' + quote.getAttribute('data-so-quote') + '/quote', { items: items, fee: f.fee.value, days_min: Number(f.days_min.value), days_max: Number(f.days_max.value), note: f.note.value })
+        .then(function () { soDone('Price saved. Now send it on WhatsApp.'); }, function (err) { btn.disabled = false; soFail(err); });
+    });
+  }
+
+  /* one-tap actions: in stock / can't get it / close / refunded */
+  function soAct(spec, bodyObj) {
+    var p = spec.split(':');
+    return api('POST', '/special/' + p[0] + '/' + p[1], bodyObj || {}).then(function () { soDone(); }, soFail);
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('button[data-so-act]');
+    if (a) { if (!a.hasAttribute('data-confirm') || confirm(a.getAttribute('data-confirm'))) soAct(a.getAttribute('data-so-act')); return; }
+    var m = e.target.closest('[data-so-mark]');
+    if (m) { var p = m.getAttribute('data-so-mark').split(':'); api('POST', '/special/' + p[0] + '/' + p[1]).then(function () { m.remove(); }).catch(soFail); return; }
+    var n = e.target.closest('[data-so-next]');
+    if (n) { n.disabled = true; api('POST', '/special/' + n.getAttribute('data-so-next') + '/next').then(function () { soDone('Moved on. Send her the update.'); }, function (err) { n.disabled = false; soFail(err); }); return; }
+    var cp = e.target.closest('[data-so-copy]');
+    if (cp) { var t = cp.getAttribute('data-so-copy'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Link copied'); }, function () { prompt('Copy the link:', t); }); }
+    var ap = e.target.closest('[data-so-addp]');
+    if (ap) { var next = $$('[data-piece][hidden]')[0]; if (next) { next.hidden = false; $('select', next).focus(); } ap.hidden = !$$('[data-piece][hidden]').length; }
+    var rm = e.target.closest('[data-so-rm]');
+    if (rm) { var sec = rm.closest('[data-piece]'); sec.hidden = true; $$('input, select, textarea', sec).forEach(function (x) { if (x.type === 'file') x.value = ''; else if (x.name === 'qty') x.value = '1'; else x.value = ''; }); $('[data-so-addp]').hidden = false; }
+  });
+  $$('form[data-so-act]').forEach(function (f) {
+    f.addEventListener('submit', function (e) { e.preventDefault(); if (confirm('Close this request as “We have it in stock”?')) soAct(f.getAttribute('data-so-act'), { link: f.elements.link.value }); });
+  });
+  var soForm = function (sel, path, msg) {
+    $$('[' + sel + ']').forEach(function (f) {
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('POST', '/special/' + f.getAttribute(sel) + '/' + path, formJSON(f)).then(function () { soDone(msg); }, soFail);
+      });
+    });
+  };
+  soForm('data-so-visit', 'visit', 'Visit time saved');
+  soForm('data-so-after', 'after', 'Saved');
+  $$('[data-so-deposit]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!confirm('Mark the deposit as received? After this she can no longer cancel.')) return;
+      api('POST', '/special/' + f.getAttribute('data-so-deposit') + '/deposit', formJSON(f)).then(function () { soDone('Deposit received'); }, soFail);
+    });
+  });
+  $$('[data-so-issue]').forEach(function (s) {
+    s.addEventListener('change', function () { api('POST', '/special/' + s.getAttribute('data-so-issue') + '/issue', { issue: s.value }).then(function () { soDone(); }, soFail); });
+  });
+  $$('[data-so-note]').forEach(function (t) {
+    var last = t.value;
+    t.addEventListener('blur', function () { if (t.value === last) return; api('POST', '/special/' + t.getAttribute('data-so-note') + '/note', { admin_note: t.value }).then(function () { last = t.value; toast('Note saved'); }, soFail); });
+  });
+
+  /* settings */
+  var sset = $('[data-so-settings]');
+  if (sset) sset.addEventListener('submit', function (e) {
+    e.preventDefault();
+    api('POST', '/special-settings', formJSON(sset)).then(function (d) { soDone(d.on ? 'Saved · special orders are ON' : 'Saved · special orders are off'); }, soFail);
+  });
+
+  /** A customer's photo for a special order: any size, made at most 1600 px and re-encoded (no location data). */
+  function soShrink(file) {
+    if (file.size > MAX_PHOTO) return Promise.reject(new Error('A photo is larger than 25 MB.'));
+    return decode(file).then(function (src) {
+      var r = Math.min(1, 1600 / Math.max(src.width, src.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(src.width * r)); c.height = Math.max(1, Math.round(src.height * r));
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      if (src.close) src.close();
+      return encode(c).then(function (b) { c.width = c.height = 0; if (!b || b.size > 3 * 1024 * 1024) throw new Error('A photo could not be made small enough.'); return b; });
+    });
+  }
+  /* a request typed in by the team */
+  var snew = $('[data-so-new]');
+  if (snew) snew.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = snew.elements, btn = $('button[type="submit"]', snew);
+    var pieces = $$('[data-piece]', snew).filter(function (s) { return !s.hidden; });
+    var data = { name: f.name.value, phone: f.phone.value, city: f.city.value, area: f.area.value, lang: f.lang.value, note: f.note.value, items: [] };
+    var fd = new FormData(), chain = Promise.resolve();
+    pieces.forEach(function (sec, i) {
+      var v = function (n) { return sec.querySelector('[name="' + n + '"]').value; };
+      data.items.push({ brand: v('brand'), link: v('link'), description: v('description'), color: v('color'), size: v('size'), qty: Number(v('qty')) || 0 });
+      var files = Array.prototype.slice.call(sec.querySelector('[name="photos"]').files || []);
+      if (files.length > 3) { chain = chain.then(function () { throw new Error('Piece ' + (i + 1) + ': up to 3 photos'); }); return; }
+      files.forEach(function (file) {
+        chain = chain.then(function () { return soShrink(file); }).then(function (b) { fd.append('p' + i, b, 'p.webp'); });
+      });
+    });
+    btn.disabled = true; busy++;
+    chain.then(function () {
+      fd.append('data', JSON.stringify(data));
+      return api('POST', '/special', undefined, fd);
+    }).then(function (d) { busy--; location.href = '/admin/special/' + d.id; }, function (err) { busy--; btn.disabled = false; soFail(err); });
+  });
 })();

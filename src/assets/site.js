@@ -691,4 +691,196 @@
 
   /* ---------- broken photos: hide the broken icon, keep the soft background ---------- */
   document.addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'IMG' && t.classList.contains('pimg')) t.classList.add('broken'); }, true);
+  /* ---------- Release 6: «طلب خاص» ---------- */
+  var soForm = $('[data-so-form]');
+  if (soForm) {
+    var SOW = {}; try { SOW = JSON.parse(($('#so-words') || {}).textContent || '{}'); } catch (e) { SOW = {}; }
+    var soList = $('[data-so-pieces]', soForm), soTpl = $('[data-so-tpl]', soForm), soAddBtn = $('[data-so-add]', soForm), soMax = Number(soForm.getAttribute('data-max')) || 5;
+    var soErr = $('[data-form-err]', soForm);
+    var soShow = function (m) { soErr.textContent = m || ''; soErr.hidden = !m; };
+    var soPieces = [], soSeq = 0;
+    var soNumber = function () {
+      soPieces.forEach(function (p, i) {
+        var el = p.el, n = $('[data-so-n]', el), title = $('[data-so-title]', el), rm = $('[data-so-rm]', el);
+        if (n) n.textContent = String(i + 1);
+        if (title) title.textContent = soPieces.length > 1 ? String(SOW.pieceN || '#').replace('#', i + 1) : SOW.piece || '';
+        if (rm) rm.hidden = soPieces.length < 2;
+        $$('input[type="radio"]', el).forEach(function (r) { r.name = 'brand_' + p.id; });
+      });
+      soAddBtn.hidden = soPieces.length >= soMax;
+      $('[data-so-max]', soForm).hidden = soPieces.length < soMax;
+    };
+    var soWire = function (el) {
+      var p = { el: el, id: soSeq++, boxes: photoBoxes(el, soShow) };
+      var link = $('[data-so-link]', el), stock = $('[data-so-stock]', el), timer = 0, asked = '';
+      var check = function () {
+        var q = link.value.trim();
+        if (q.length < 3) { stock.hidden = true; asked = ''; return; }
+        if (q === asked) return;
+        asked = q;
+        fetch('/api/special/match?lang=' + lang + '&q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (d) {
+          if (asked !== q) return;
+          var pr = d && d.product;
+          if (!pr) { stock.hidden = true; return; }
+          stock.innerHTML = (pr.image ? '<img src="' + esc(pr.image) + '" alt="" width="56" height="70">' : '') +
+            '<div><b>✓ ' + esc(SOW.inStock) + '</b><small>' + esc(SOW.inStockSub) + '</small><span><bdi>' + esc(pr.brand) + ' · ' + esc(pr.name) + '</bdi> — ' + esc(pr.price) + '</span></div>' +
+            '<a class="btn sm" href="' + esc(pr.url) + '">' + esc(SOW.seeIt) + '</a>';
+          stock.hidden = false;
+        }).catch(function () {});
+      };
+      link.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(check, 450); });
+      link.addEventListener('change', check);
+      var size = el.querySelector('input[name="size"]'), unsure = el.querySelector('input[name="unsure"]');
+      unsure.addEventListener('change', function () { size.disabled = unsure.checked; if (unsure.checked) size.value = ''; });
+      $('[data-so-rm]', el).addEventListener('click', function () {
+        var i = soPieces.indexOf(p); if (i < 0) return;
+        if (p.boxes) p.boxes.reset();
+        soPieces.splice(i, 1); el.remove(); soNumber();
+        soAddBtn.focus();
+      });
+      soPieces.push(p);
+      return p;
+    };
+    $$('[data-so-piece]', soList).forEach(soWire);
+    soAddBtn.addEventListener('click', function () {
+      if (soPieces.length >= soMax) return;
+      var frag = soTpl.content.cloneNode(true), el = $('[data-so-piece]', frag);
+      var id = 'so-size-' + soSeq, lb = $('.so-size > label', el), inp = $('input[name="size"]', el);
+      if (lb && inp) { lb.setAttribute('for', id); inp.id = id; }
+      soList.appendChild(frag);
+      soWire(el); soNumber();
+      var first = $('input[type="radio"]', el) || $('[data-so-link]', el); if (first) first.focus({ preventScroll: true });
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    // from a search with no results (?q=) or a sold-out piece (?brand=)
+    var pre = soForm.getAttribute('data-prefill'), preBrand = soForm.getAttribute('data-brand');
+    if (pre) {
+      var l0 = $('[data-so-link]', soList);
+      if (/^https?:\/\/|^(?=.*\d)[A-Za-z0-9][\w-]{2,}$/.test(pre)) { l0.value = pre; l0.dispatchEvent(new Event('change')); }
+      else soList.querySelector('textarea[name="description"]').value = pre;
+    }
+    if (preBrand) { var rb = $$('input[type="radio"]', soList).filter(function (r) { return r.value === preBrand; })[0]; if (rb) rb.checked = true; }
+    soNumber();
+    // the place
+    var soCity = $('[data-so-city]', soForm), soArea = $('[data-so-area]', soForm), soAreaWrap = $('[data-so-area-wrap]', soForm), soOther = $('[data-so-city-other]', soForm);
+    var SAD = null; try { SAD = JSON.parse(($('#so-areas') || {}).textContent || 'null'); } catch (e) { SAD = null; }
+    if (soCity) soCity.addEventListener('change', function () {
+      var v = soCity.value, list = (SAD && SAD.areas || []).filter(function (a) { return String(a.c) === v; });
+      soOther.hidden = v !== 'other';
+      if (!v || v === 'other' || !list.length) { soAreaWrap.hidden = true; soArea.innerHTML = ''; return; }
+      if (list.length === 1 && list[0].one) { soAreaWrap.hidden = true; soArea.innerHTML = '<option value="' + list[0].id + '"></option>'; soArea.value = String(list[0].id); return; }
+      soAreaWrap.hidden = false;
+      soArea.innerHTML = '<option value="">' + esc(SAD.ph) + '</option>' + list.map(function (a) { return '<option value="' + a.id + '">' + esc(a.n) + '</option>'; }).join('');
+    });
+    r3Form(soForm, function (show) {
+      var F = soForm.elements, items = [], bad = -1, why = '';
+      soPieces.forEach(function (p, i) {
+        var el = p.el, br = $('input[type="radio"]:checked', el), g = function (n) { var x = el.querySelector('[name="' + n + '"]'); return x ? x.value.trim() : ''; };
+        var unsure = el.querySelector('input[name="unsure"]').checked;
+        var it = { brand: br ? br.value : '', link: g('link'), description: g('description'), color: g('color'), size: unsure ? '?' : g('size'), qty: Number(g('qty')) || 1 };
+        var hasPic = el.querySelector('.phb-i.on, .phb-i.wait');
+        if (bad < 0 && !it.brand) { bad = i; why = SOW.errBrand; }
+        if (bad < 0 && !it.link && !it.description && !hasPic) { bad = i; why = SOW.errPiece; }
+        items.push(it);
+      });
+      if (bad >= 0) { show(why); soPieces[bad].el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return null; }
+      if (soPieces.some(function (p) { return p.boxes && !p.boxes.ready(); })) { show(R5.reading); return null; }
+      var name = F.name.value.trim(), phone = libyanPhone(F.phone.value);
+      if (!name) { show(T.errName, 'name'); return null; }
+      if (!phone) { show(T.errPhone, 'phone'); return null; }
+      var cityId = soCity ? soCity.value : '', areaId = 0, city = '';
+      if (soCity) {
+        if (!cityId) { show(SOW.errCity); soCity.focus(); return null; }
+        if (cityId === 'other') { city = F.city.value.trim(); if (!city) { show(SOW.errCity, 'city'); return null; } }
+        else { areaId = Number(soArea.value) || 0; if (!soAreaWrap.hidden && !areaId) { show(SOW.errCity); soArea.focus(); return null; } }
+      } else { city = F.city.value.trim(); if (!city) { show(SOW.errCity, 'city'); return null; } }
+      var fd = new FormData();
+      fd.append('data', JSON.stringify({ lang: lang, items: items, name: name, phone: phone, city: city, area_id: areaId, note: F.note.value.trim(), website: F.website.value }));
+      soPieces.forEach(function (p, i) {
+        if (!p.boxes) return;
+        var tmp = new FormData(); p.boxes.append(tmp);
+        tmp.getAll('photo').forEach(function (b) { fd.append('p' + i, b, b.name || 'photo.jpg'); });
+      });
+      return fetch('/api/special', { method: 'POST', body: fd });
+    }, {
+      ok: function (d) { if (d && d.url) { location.href = d.url + '&new=1'; return true; } return false; },
+      fail: function (r, d, show) {
+        if (r.status === 429) { show(SOW.tooMany); return true; }
+        var f = (d.fields || [])[0] || '', m = /^(\w+):(\d+)$/.exec(f);
+        if (d.error === 'photo' && soPieces[d.n]) { show(R3.photo); soPieces[d.n].el.scrollIntoView({ block: 'start' }); return true; }
+        if (m) { show(m[1] === 'brand' ? SOW.errBrand : m[1] === 'photos' ? R5.max : SOW.errPiece); if (soPieces[+m[2]]) soPieces[+m[2]].el.scrollIntoView({ block: 'start' }); return true; }
+        if (f === 'city') { show(SOW.errCity); return true; }
+        return false;
+      },
+    });
+  }
+
+  // her private page: agree, say no, ask for a new price, send the receipt, copy the link
+  var soPage = $('[data-so-page]');
+  if (soPage) {
+    var soNum = soPage.getAttribute('data-so-page'), soT = soPage.getAttribute('data-so-t') || '';
+    var soPost = function (what, body) { body.t = soT; return fetch('/api/special/' + soNum + '/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); };
+    var agreeF = $('[data-so-agree]');
+    if (agreeF) {
+      var aErr = $('[data-form-err]', agreeF), aShow = function (m) { aErr.textContent = m || ''; aErr.hidden = !m; };
+      var SOA = lang === 'ar' ? { tick: 'علّم على «قرأت وفهمت» أولاً', method: 'اختر طريقة دفع العربون', expired: 'انتهت صلاحية السعر. نحدّث الصفحة…' } : { tick: 'Tick “I read and understand” first', method: 'Choose how to pay the deposit', expired: 'This price has expired. Refreshing…' };
+      agreeF.addEventListener('change', function () { aShow(''); });
+      agreeF.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = $('button[type="submit"]', agreeF), m = $('input[name="method"]:checked', agreeF);
+        if (!m) { aShow(SOA.method); var r0 = $('input[name="method"]', agreeF); if (r0) r0.focus(); return; }
+        if (!agreeF.elements.terms.checked) { aShow(SOA.tick); agreeF.elements.terms.focus(); return; }
+        if (btn.disabled) return;
+        btn.disabled = true;
+        soPost('agree', { method: m.value, terms: true }).then(function (r) {
+          if (r.ok) { location.reload(); return; }
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            btn.disabled = false;
+            if (d.error === 'expired' || d.error === 'state') { aShow(SOA.expired); setTimeout(function () { location.reload(); }, 1200); }
+            else if (r.status === 429) aShow(R3.many); else aShow(T.err);
+          });
+        }).catch(function () { btn.disabled = false; aShow(T.err); });
+      });
+      var noBtn = $('[data-so-no]');
+      if (noBtn) noBtn.addEventListener('click', function () {
+        if (!confirm(noBtn.getAttribute('data-confirm') || '')) return;
+        noBtn.disabled = true;
+        soPost('decline', {}).then(function (r) { if (r.ok || r.status === 409) { location.reload(); return; } noBtn.disabled = false; aShow(r.status === 429 ? R3.many : T.err); }, function () { noBtn.disabled = false; aShow(T.err); });
+      });
+    }
+    var renewB = $('[data-so-renew]');
+    if (renewB) renewB.addEventListener('click', function () {
+      renewB.disabled = true;
+      soPost('renew', {}).then(function (r) {
+        if (r.ok || r.status === 409) { var p = document.createElement('p'); p.className = 'so-ok'; p.setAttribute('role', 'status'); p.textContent = renewB.getAttribute('data-done'); renewB.replaceWith(p); setTimeout(function () { location.reload(); }, 1500); }
+        else renewB.disabled = false;
+      }, function () { renewB.disabled = false; });
+    });
+    var rf = $('[data-so-receipt]');
+    if (rf) {
+      var rin = $('[data-so-receipt-in]', rf), rname = $('[data-so-receipt-name]', rf), rsend = $('[data-so-receipt-send]', rf), rErr = $('[data-form-err]', rf), rblob = null, rlabel = rname.textContent;
+      var rShow = function (m) { rErr.textContent = m || ''; rErr.hidden = !m; };
+      rin.addEventListener('change', function () {
+        var f = rin.files && rin.files[0]; if (!f) return;
+        rShow(''); rname.textContent = R5.reading;
+        shrinkPhoto(f).then(function (b) { rblob = b; rname.textContent = '✓ ' + (f.name || 'photo'); rsend.hidden = false; }, function () { rblob = null; rname.textContent = rlabel; rShow(R3.photo); });
+      });
+      rf.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!rblob || rsend.disabled) return;
+        rsend.disabled = true;
+        var fd = new FormData(); fd.append('t', soT); fd.append('photo', rblob, rblob.type === 'image/webp' ? 'receipt.webp' : 'receipt.jpg');
+        fetch('/api/special/' + soNum + '/receipt', { method: 'POST', body: fd }).then(function (r) {
+          if (r.ok) { var p = document.createElement('p'); p.className = 'so-ok'; p.setAttribute('role', 'status'); p.textContent = rf.getAttribute('data-ok-text'); rf.replaceWith(p); return; }
+          rsend.disabled = false; rShow(r.status === 415 || r.status === 413 ? R3.photo : r.status === 429 ? R3.many : T.err);
+        }, function () { rsend.disabled = false; rShow(T.err); });
+      });
+    }
+  }
+  var soCopy = $('[data-so-copy]');
+  if (soCopy) soCopy.addEventListener('click', function () {
+    var box = $('[data-so-link-box]'), done = function () { soCopy.textContent = soCopy.getAttribute('data-done'); };
+    if (navigator.clipboard) navigator.clipboard.writeText(box.value).then(done, function () { box.select(); });
+    else { box.select(); try { document.execCommand('copy'); done(); } catch (e) { /* the box stays selected */ } }
+  });
 })();

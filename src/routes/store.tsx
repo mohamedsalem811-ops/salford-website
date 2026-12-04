@@ -15,6 +15,8 @@ import { loadOrderForCustomer, channelLinks, waNumber, igHandle, sumRows, lineVa
 import { onSwitch, stars, parseGallery, type Review } from '../lib/r3'
 import { freeMinOf } from '../lib/checkout'
 import { shownPhotos, reviewPhotoUrl, thumbsFor } from '../lib/r5'
+import { SoHomeCard } from './special'
+import { soSettings } from '../lib/r6'
 
 type C = Context<{ Bindings: Env }>
 export const store = new Hono<{ Bindings: Env }>()
@@ -22,8 +24,8 @@ export const store = new Hono<{ Bindings: Env }>()
 const origin = (c: C) => new URL(c.req.url).origin
 const noindex = (c: C) => new URL(c.req.url).hostname.endsWith('.pages.dev')
 
-type Base = { brands: Brand[]; settings: Record<string, string>; cat: Catalog; offer: Offer | null; teaser: Offer | null; early: boolean }
-async function base(c: C, _lang: Lang): Promise<Base> {
+export type Base = { brands: Brand[]; settings: Record<string, string>; cat: Catalog; offer: Offer | null; teaser: Offer | null; early: boolean }
+export async function base(c: C, _lang: Lang): Promise<Base> {
   const cat = await catalog(c)
   // Release 4 early access: the offer's private link (/ar/?early=…) opens it early_hours before everyone else, in this browser only
   let early = earlyOf(c)
@@ -49,7 +51,7 @@ async function base(c: C, _lang: Lang): Promise<Base> {
   return { brands: cat.brands, settings: cat.settings, cat, offer, teaser, early: !!offer && isEarlyNow(offer) }
 }
 
-function render(c: C, meta: Omit<PageMeta, 'origin'>, b: Base, body: unknown, status = 200) {
+export function render(c: C, meta: Omit<PageMeta, 'origin'>, b: Base, body: unknown, status = 200) {
   // header and footer list only brands that have pieces to show
   return c.html(
     <Layout {...meta} origin={origin(c)} noindex={meta.noindex || noindex(c)} brands={b.cat.shopBrands} settings={b.settings} offer={b.offer} teaser={b.teaser} early={b.early}>
@@ -104,6 +106,7 @@ store.get('/:lang{(?:ar|en)}/', async (c) => {
   const lang = c.req.param('lang') as Lang
   const tr = t(lang)
   const b = await base(c, lang)
+  const so = soSettings(b.settings)
   const cats = b.cat.shopCats
   const shopBrands = b.cat.shopBrands
   // 10 pieces: the grid shows 8, 9 or 10 of them so every row ends full (2, 3, 4 or 5 per row)
@@ -138,6 +141,7 @@ store.get('/:lang{(?:ar|en)}/', async (c) => {
             <i class="tw tw1" aria-hidden="true" /><i class="tw tw2" aria-hidden="true" /><i class="tw tw3" aria-hidden="true" />
           </div>
         </div>
+        {b.settings.so_on === '1' ? <SoHomeCard lang={lang} daysMin={so.daysMin} daysMax={so.daysMax} /> : null}
         {banners.length ? (
           <div class="banners" data-carousel>
             {banners.map((bn) => (
@@ -231,6 +235,7 @@ store.get('/:lang{(?:ar|en)}/brands', async (c) => {
 async function listing(c: C, lang: Lang, brandId?: string) {
   const tr = t(lang)
   const b = await base(c, lang)
+  const so = soSettings(b.settings)
   const u = new URL(c.req.url)
   const cat = u.searchParams.get('cat') || undefined
   const q = (u.searchParams.get('q') || '').slice(0, 60) || undefined
@@ -301,7 +306,15 @@ async function listing(c: C, lang: Lang, brandId?: string) {
             </select>
           </label>
         </div>
-        {items.length ? <Grid items={items} lang={lang} brands={b.brands} eagerFirst={4} offer={b.offer} /> : <p class="empty">{tr.noResults}</p>}
+        {items.length ? <Grid items={items} lang={lang} brands={b.brands} eagerFirst={4} offer={b.offer} /> : <>
+          <p class="empty">{tr.noResults}</p>
+          {b.settings.so_on === '1' ? (
+            <div class="so-none">
+              <p>{lang === 'ar' ? `مش موجودة عندنا؟ اطلبها وإحنا نجيبها لك أصلية خلال ${so.daysMin}–${so.daysMax} يوم` : `Not in our shop? Request it and we bring it to you, original, in ${so.daysMin}–${so.daysMax} days`}</p>
+              <a class="btn" href={`/${lang}/special${q ? `?q=${encodeURIComponent(q)}` : ''}`}>{lang === 'ar' ? 'اطلبها طلب خاص' : 'Request it as a special order'}</a>
+            </div>
+          ) : null}
+        </>}
       </section>
       )}
     </>
@@ -582,6 +595,7 @@ store.get('/:lang{(?:ar|en)}/p/:id{[0-9]+}', async (c) => {
             ) : <button class="btn wide" type="button" disabled>{tr.soldOut}</button>}
           </div>
           {!p.in_stock && onSwitch(b.settings, 'waitlist_on') ? <WaitForm lang={lang} id={p.id} /> : null}
+          {!p.in_stock && b.settings.so_on === '1' ? <a class="btn ghost wide so-sold" href={`/${lang}/special?brand=${encodeURIComponent(p.brand_id)}&q=${encodeURIComponent(p.code || '')}`}>{lang === 'ar' ? 'اطلبها طلب خاص' : 'Request it as a special order'}</a> : null}
           <p class="code">{tr.code} <bdi>{p.code}</bdi></p>
           <div class="info-row">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8" /></svg>

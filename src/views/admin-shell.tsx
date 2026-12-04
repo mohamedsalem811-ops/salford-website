@@ -2,6 +2,7 @@
 import type { Child } from 'hono/jsx'
 import { V } from './layout'
 import { assetPath } from '../lib/assets'
+import { Html } from './html'
 
 /** D1 stores UTC ('2026-11-24 13:05:00'); the team reads Libya time. */
 const libyaFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Tripoli', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -38,7 +39,7 @@ export function utcToLibyaInput(utc: string): string {
 }
 
 export const Shell = ({ title, children, nav }: { title: string; children: Child; nav?: string }) => (
-  <html lang="en">
+  <Html lang="en">
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -54,6 +55,7 @@ export const Shell = ({ title, children, nav }: { title: string; children: Child
             <img class="a-logo" src="/static/brand/word-white.webp" alt="Salford" width="480" height="127" />
             <a href="/admin" class={nav === 'products' ? 'on' : ''}>Products</a>
             <a href="/admin/orders" class={nav === 'orders' ? 'on' : ''}>Orders</a>
+            <a href="/admin/special" class={nav === 'special' ? 'on' : ''} data-so-count>Special orders</a>
             <a href="/admin/customers" class={nav === 'customers' ? 'on' : ''}>Customers</a>
             <a href="/admin/offers" class={nav === 'offers' ? 'on' : ''}>Offers</a>
             <a href="/admin/codes" class={nav === 'codes' ? 'on' : ''}>Discount codes</a>
@@ -74,6 +76,6 @@ export const Shell = ({ title, children, nav }: { title: string; children: Child
       <div class="toast" role="status" aria-live="polite" hidden></div>
       <script src={assetPath('admin.js', V)} defer></script>
     </body>
-  </html>
+  </Html>
 )
 

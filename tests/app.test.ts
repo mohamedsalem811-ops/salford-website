@@ -123,3 +123,17 @@ test('settings: pasted WhatsApp and Instagram links are cleaned', async () => {
   assert.equal(s.facebook, 'https://facebook.com/SalfordLibya')
   assert.equal(s.pay_cod_card, '0')
 })
+
+test('every page starts with the doctype, so browsers use standards mode (not quirks mode)', async () => {
+  const pages: [string, Record<string, string>][] = [
+    ['/ar/', {}], ['/en/p/1', {}], ['/en/no-such-page', {}], // storefront, including the not-found page
+    ['/admin', asAdmin], ['/admin/orders', asAdmin], ['/admin/login', {}], // admin, signed in and signed out
+  ]
+  for (const [p, h] of pages) {
+    const r = await get(p, h)
+    assert.ok((r.headers.get('content-type') || '').includes('text/html'), p)
+    const body = await r.text()
+    assert.ok(body.startsWith('<!DOCTYPE html><html'), `${p} starts with: ${body.slice(0, 30)}`)
+    assert.equal(body.split('<!DOCTYPE').length, 2, `${p} has one doctype`)
+  }
+})

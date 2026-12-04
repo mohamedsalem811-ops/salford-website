@@ -1,3 +1,4 @@
+import { r6Api } from './admin-r6'
 import { Hono } from 'hono'
 import type { Env, Media } from '../lib/db'
 import { toDirham } from '../lib/db'
@@ -425,3 +426,4 @@ adminApi.route('/', r2Api)
 adminApi.route('/', r3Api)
 adminApi.route('/', r4Api)
 adminApi.route('/', r5Api)
+adminApi.route('/', r6Api)
