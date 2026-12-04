@@ -16,6 +16,7 @@ import { onSwitch, stars, parseGallery, type Review } from '../lib/r3'
 import { freeMinOf } from '../lib/checkout'
 import { shownPhotos, reviewPhotoUrl, thumbsFor } from '../lib/r5'
 import { SoHomeCard } from './special'
+import { soSettings } from '../lib/r6'
 
 type C = Context<{ Bindings: Env }>
 export const store = new Hono<{ Bindings: Env }>()
@@ -105,6 +106,7 @@ store.get('/:lang{(?:ar|en)}/', async (c) => {
   const lang = c.req.param('lang') as Lang
   const tr = t(lang)
   const b = await base(c, lang)
+  const so = soSettings(b.settings)
   const cats = b.cat.shopCats
   const shopBrands = b.cat.shopBrands
   // 10 pieces: the grid shows 8, 9 or 10 of them so every row ends full (2, 3, 4 or 5 per row)
@@ -139,7 +141,7 @@ store.get('/:lang{(?:ar|en)}/', async (c) => {
             <i class="tw tw1" aria-hidden="true" /><i class="tw tw2" aria-hidden="true" /><i class="tw tw3" aria-hidden="true" />
           </div>
         </div>
-        {b.settings.so_on === '1' ? <SoHomeCard lang={lang} /> : null}
+        {b.settings.so_on === '1' ? <SoHomeCard lang={lang} daysMin={so.daysMin} daysMax={so.daysMax} /> : null}
         {banners.length ? (
           <div class="banners" data-carousel>
             {banners.map((bn) => (
@@ -233,6 +235,7 @@ store.get('/:lang{(?:ar|en)}/brands', async (c) => {
 async function listing(c: C, lang: Lang, brandId?: string) {
   const tr = t(lang)
   const b = await base(c, lang)
+  const so = soSettings(b.settings)
   const u = new URL(c.req.url)
   const cat = u.searchParams.get('cat') || undefined
   const q = (u.searchParams.get('q') || '').slice(0, 60) || undefined
@@ -307,7 +310,7 @@ async function listing(c: C, lang: Lang, brandId?: string) {
           <p class="empty">{tr.noResults}</p>
           {b.settings.so_on === '1' ? (
             <div class="so-none">
-              <p>{lang === 'ar' ? 'مش موجودة عندنا؟ اطلبها وإحنا نجيبها لك أصلية خلال 15–20 يوم' : 'Not in our shop? Request it and we bring it to you, original, in 15–20 days'}</p>
+              <p>{lang === 'ar' ? `مش موجودة عندنا؟ اطلبها وإحنا نجيبها لك أصلية خلال ${so.daysMin}–${so.daysMax} يوم` : `Not in our shop? Request it and we bring it to you, original, in ${so.daysMin}–${so.daysMax} days`}</p>
               <a class="btn" href={`/${lang}/special${q ? `?q=${encodeURIComponent(q)}` : ''}`}>{lang === 'ar' ? 'اطلبها طلب خاص' : 'Request it as a special order'}</a>
             </div>
           ) : null}

@@ -171,10 +171,10 @@ soApi.post('/:num{SO-[0-9]+}/decline', async (c) => {
   const o = got!.o
   // after the deposit she can no longer cancel
   if (!['new', 'quoted', 'agreed'].includes(o.status) || o.deposit_paid_at) return c.json({ error: 'state' }, 409)
-  await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE special_orders SET status = 'declined', declined_by = 'customer' WHERE id = ?").bind(o.id),
-    c.env.DB.prepare("INSERT INTO special_order_events (so_id, status, note) VALUES (?, 'declined', 'customer')").bind(o.id),
-  ])
+  // guarded again in the UPDATE: the team may mark the deposit received at the same moment
+  const r = await c.env.DB.prepare("UPDATE special_orders SET status = 'declined', declined_by = 'customer' WHERE id = ? AND status IN ('new', 'quoted', 'agreed') AND deposit_paid_at IS NULL").bind(o.id).run()
+  if (!r.meta.changes) return c.json({ error: 'state' }, 409)
+  await c.env.DB.prepare("INSERT INTO special_order_events (so_id, status, note) VALUES (?, 'declined', 'customer')").bind(o.id).run()
   return c.json({ ok: true })
 })
 
@@ -186,10 +186,9 @@ soApi.post('/:num{SO-[0-9]+}/renew', async (c) => {
   if (err) return err
   const o = got!.o
   if (!priceExpired(o)) return c.json({ error: 'state' }, 409)
-  await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE special_orders SET status = 'new', renew_asked_at = datetime('now') WHERE id = ?").bind(o.id),
-    c.env.DB.prepare("INSERT INTO special_order_events (so_id, status, note) VALUES (?, 'new', 'renew')").bind(o.id),
-  ])
+  const r = await c.env.DB.prepare("UPDATE special_orders SET status = 'new', renew_asked_at = datetime('now') WHERE id = ? AND status = 'quoted'").bind(o.id).run()
+  if (!r.meta.changes) return c.json({ error: 'state' }, 409)
+  await c.env.DB.prepare("INSERT INTO special_order_events (so_id, status, note) VALUES (?, 'new', 'renew')").bind(o.id).run()
   return c.json({ ok: true })
 })
 

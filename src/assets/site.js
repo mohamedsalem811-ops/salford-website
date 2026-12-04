@@ -756,7 +756,7 @@
     var pre = soForm.getAttribute('data-prefill'), preBrand = soForm.getAttribute('data-brand');
     if (pre) {
       var l0 = $('[data-so-link]', soList);
-      if (/^https?:\/\/|^[A-Za-z0-9][\w-]{2,}$/.test(pre)) { l0.value = pre; l0.dispatchEvent(new Event('change')); }
+      if (/^https?:\/\/|^(?=.*\d)[A-Za-z0-9][\w-]{2,}$/.test(pre)) { l0.value = pre; l0.dispatchEvent(new Event('change')); }
       else soList.querySelector('textarea[name="description"]').value = pre;
     }
     if (preBrand) { var rb = $$('input[type="radio"]', soList).filter(function (r) { return r.value === preBrand; })[0]; if (rb) rb.checked = true; }
@@ -845,7 +845,7 @@
       if (noBtn) noBtn.addEventListener('click', function () {
         if (!confirm(noBtn.getAttribute('data-confirm') || '')) return;
         noBtn.disabled = true;
-        soPost('decline', {}).then(function () { location.reload(); }, function () { noBtn.disabled = false; aShow(T.err); });
+        soPost('decline', {}).then(function (r) { if (r.ok || r.status === 409) { location.reload(); return; } noBtn.disabled = false; aShow(r.status === 429 ? R3.many : T.err); }, function () { noBtn.disabled = false; aShow(T.err); });
       });
     }
     var renewB = $('[data-so-renew]');

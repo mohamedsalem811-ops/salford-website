@@ -23,7 +23,7 @@ export const soPages = new Hono<{ Bindings: Env }>()
 export const SW = {
   ar: {
     tag: 'طلب خاص', reqH: 'اطلب قطعتك', reqSub: 'القطعة اللي تبيها مش موجودة عندنا؟ نجيبها لك أصلية من الخارج.',
-    f24: '24 ساعة', f24s: 'نرسل لك السعر', fPct: '65%', fPcts: 'عربون بعد موافقتك', fDays: '15–20 يوم', fDayss: 'التوصيل',
+    f24: '24 ساعة', f24s: 'نرسل لك السعر', fPcts: 'عربون بعد موافقتك', fDays: (a: number, b: number) => `${a}–${b} يوم`, fDayss: 'التوصيل',
     piece: 'القطعة', pieceN: (n: number) => `القطعة ${n}`, removePiece: 'حذف القطعة', brand: 'الماركة',
     link: 'رابط القطعة أو كودها', linkPh: 'الصق الرابط أو اكتب الكود', linkHint: 'من موقع الماركة أو إنستغرام، أو الكود المكتوب على القطعة',
     inStock: 'موجودة عندنا الآن!', inStockSub: 'ما تحتاج طلب خاص، تقدر تطلبها مباشرة وتوصلك بسرعة.', seeIt: 'شوف القطعة',
@@ -32,15 +32,16 @@ export const SW = {
     addPiece: '+ أضف قطعة ثانية', maxPieces: `حتى ${MAX_SO_ITEMS} قطع في الطلب`, you: 'بياناتك', name: 'الاسم', phone: 'رقم الواتساب',
     city: 'المدينة', cityPh: 'اختر مدينتك', cityOther: 'مدينة أخرى', cityType: 'اكتب مدينتك', area: 'المنطقة', areaPh: 'اختر منطقتك', areaOther: 'منطقة أخرى',
     note: 'ملاحظة (اختياري)', notePh: 'أي شيء تحب نعرفه',
-    info: <>الطلب <b>مجاني</b> وبدون أي التزام. بعد ما نرسل لك السعر وتوافق، تدفع <b>عربون 65%</b>. بعد دفع العربون <b>ما تقدر تلغي الطلب</b>، والعربون <b>لا يُسترد</b>.</>,
+    info: (p: number) => <>الطلب <b>مجاني</b> وبدون أي التزام. بعد ما نرسل لك السعر وتوافق، تدفع <b>عربون {p}%</b>. بعد دفع العربون <b>ما تقدر تلغي الطلب</b>، والعربون <b>لا يُسترد</b>.</>,
     send: 'أرسل الطلب', reply: 'نرد عليك خلال 24 ساعة على واتساب',
     offNote: 'الطلب الخاص مقفل حالياً. هذه الصفحة تظهر لك فقط لأنك من الفريق.',
     // her page
     num: (n: string) => `طلب خاص رقم ${n.replace(/^SO-/, '')}`, thanks: 'وصلنا طلبك، شكراً لك!', thanksSub: 'نراجع طلبك ونرسل لك السعر خلال 24 ساعة على واتساب.',
     saveLink: 'احفظ هذا الرابط لمتابعة طلبك:', copyLink: 'انسخ الرابط', copied: 'تم نسخ الرابط',
     newSub: 'نرسل لك السعر خلال 24 ساعة على واتساب.', updates: 'نحدّث هذه الصفحة مع كل خطوة، ونرسل لك رسالة على واتساب.',
-    yourPieces: 'قطعتك', yourPiecesN: 'قطعك', ourNote: 'ملاحظة منّا:', pPrice: 'سعر القطعة', pPrices: 'سعر القطع', delivery: 'التوصيل', delChat: 'نتفق عليه معك', total: 'المجموع',
-    depNow: 'العربون الآن (65%)', depNowPct: (p: number) => `العربون الآن (${p}%)`, restAt: 'الباقي عند الاستلام', restHow: 'نقداً أو بطاقة أو LyPay',
+    yourPieces: 'قطعتك', yourPiecesN: 'قطعك', ourNote: 'ملاحظة منّا:', pPrice: 'سعر القطعة', pPrices: 'سعر القطع', delivery: 'التوصيل', delChat: 'نتفق عليه معك', plusDel: '+ التوصيل', total: 'المجموع',
+    issueReplace: 'وصلتك القطعة فيها مشكلة: نستبدلها لك، ونتواصل معك على واتساب.', issueRefund: 'وصلتك القطعة فيها مشكلة: نرجّع لك المبلغ، ونتواصل معك على واتساب.', issueRefunded: 'رجّعنا لك المبلغ.',
+    depNowPct: (p: number) => `العربون الآن (${p}%)`, restAt: 'الباقي عند الاستلام', restHow: 'نقداً أو بطاقة أو LyPay',
     delIn: (a: number, b: number) => `التوصيل خلال ${a}–${b} يوم`, expected: (w: string) => `متوقع ${w}`,
     howPay: 'كيف تحب تدفع العربون؟', lypay: 'LyPay', lypaySub: 'تدفع من تطبيقك مباشرة', courier: 'مندوب يجيك', courierSub: 'تدفع له نقداً أو بالبطاقة، ونتفق معك على الموعد',
     warnH: 'مهم قبل ما تدفع', warn1: 'القطعة نطلبها لك خصيصاً من الخارج.', warn2: 'بعد دفع العربون ما تقدر تلغي الطلب.', warn3: (x: string) => <>إذا ألغيت الطلب، العربون (<b>{x}</b>) لا يُسترد.</>,
@@ -63,7 +64,7 @@ export const SW = {
   },
   en: {
     tag: 'Special order', reqH: 'Request your piece', reqSub: 'Can’t find the piece you want? We bring it to you, original, from abroad.',
-    f24: '24 hours', f24s: 'we send the price', fPct: '65%', fPcts: 'deposit once you agree', fDays: '15–20 days', fDayss: 'delivery',
+    f24: '24 hours', f24s: 'we send the price', fPcts: 'deposit once you agree', fDays: (a: number, b: number) => `${a}–${b} days`, fDayss: 'delivery',
     piece: 'The piece', pieceN: (n: number) => `Piece ${n}`, removePiece: 'Remove piece', brand: 'Brand',
     link: 'Link or code of the piece', linkPh: 'Paste the link or type the code', linkHint: 'From the brand’s site or Instagram, or the code on the piece',
     inStock: 'We have it in stock now!', inStockSub: 'No need for a special order, you can order it directly and get it fast.', seeIt: 'See the piece',
@@ -72,14 +73,15 @@ export const SW = {
     addPiece: '+ Add another piece', maxPieces: `Up to ${MAX_SO_ITEMS} pieces per request`, you: 'Your details', name: 'Name', phone: 'WhatsApp number',
     city: 'City', cityPh: 'Choose your city', cityOther: 'Another city', cityType: 'Type your city', area: 'Area', areaPh: 'Choose your area', areaOther: 'Another area',
     note: 'Note (optional)', notePh: 'Anything you would like us to know',
-    info: <>The request is <b>free</b>, with no commitment. Once we send the price and you agree, you pay a <b>65% deposit</b>. After paying the deposit you <b>cannot cancel</b>, and the deposit is <b>not refunded</b>.</>,
+    info: (p: number) => <>The request is <b>free</b>, with no commitment. Once we send the price and you agree, you pay a <b>{p}% deposit</b>. After paying the deposit you <b>cannot cancel</b>, and the deposit is <b>not refunded</b>.</>,
     send: 'Send request', reply: 'We reply within 24 hours on WhatsApp',
     offNote: 'Special orders are switched off. You see this page only because you are on the team.',
     num: (n: string) => `Special order no. ${n.replace(/^SO-/, '')}`, thanks: 'We received your request, thank you!', thanksSub: 'We will review it and send you the price within 24 hours on WhatsApp.',
     saveLink: 'Keep this link to follow your request:', copyLink: 'Copy link', copied: 'Link copied',
     newSub: 'We send you the price within 24 hours on WhatsApp.', updates: 'We update this page at every step, and send you a WhatsApp message.',
-    yourPieces: 'Your piece', yourPiecesN: 'Your pieces', ourNote: 'A note from us:', pPrice: 'Piece price', pPrices: 'Pieces', delivery: 'Delivery', delChat: 'agreed with you', total: 'Total',
-    depNow: 'Deposit now (65%)', depNowPct: (p: number) => `Deposit now (${p}%)`, restAt: 'The rest on delivery', restHow: 'cash, card or LyPay',
+    yourPieces: 'Your piece', yourPiecesN: 'Your pieces', ourNote: 'A note from us:', pPrice: 'Piece price', pPrices: 'Pieces', delivery: 'Delivery', delChat: 'agreed with you', plusDel: '+ delivery', total: 'Total',
+    issueReplace: 'Your piece arrived with a problem: we are replacing it and will contact you on WhatsApp.', issueRefund: 'Your piece arrived with a problem: we are refunding you and will contact you on WhatsApp.', issueRefunded: 'We refunded your money.',
+    depNowPct: (p: number) => `Deposit now (${p}%)`, restAt: 'The rest on delivery', restHow: 'cash, card or LyPay',
     delIn: (a: number, b: number) => `Delivery in ${a}–${b} days`, expected: (w: string) => `Expected ${w}`,
     howPay: 'How would you like to pay the deposit?', lypay: 'LyPay', lypaySub: 'Pay from your app directly', courier: 'A courier visits you', courierSub: 'Pay in cash or by card; we agree the time with you',
     warnH: 'Important before you pay', warn1: 'We order the piece especially for you from abroad.', warn2: 'After paying the deposit you cannot cancel the order.', warn3: (x: string) => <>If you cancel, the deposit (<b>{x}</b>) is not refunded.</>,
@@ -116,7 +118,7 @@ const cur = (lang: Lang) => (lang === 'ar' ? 'د.ل' : 'LYD')
 const lyd = (d: number, lang: Lang) => `${fmtLyd(d)} ${cur(lang)}`
 
 /** The soft pink card (home page, under the hero). */
-export const SoHomeCard = ({ lang }: { lang: Lang }) => {
+export const SoHomeCard = ({ lang, daysMin, daysMax }: { lang: Lang; daysMin: number; daysMax: number }) => {
   const ar = lang === 'ar'
   return (
     <a class="soA" href={`/${lang}/special`}>
@@ -124,7 +126,7 @@ export const SoHomeCard = ({ lang }: { lang: Lang }) => {
       <h2>{SW[lang].tag}</h2>
       <p>{SW[lang].reqSub}</p>
       <span class="row">
-        <span class="mini">✓ {ar ? 'السعر خلال 24 ساعة' : 'Price within 24 hours'}<br />✓ {ar ? 'التوصيل 15–20 يوم' : 'Delivery in 15–20 days'}</span>
+        <span class="mini">✓ {ar ? 'السعر خلال 24 ساعة' : 'Price within 24 hours'}<br />✓ {ar ? `التوصيل ${daysMin}–${daysMax} يوم` : `Delivery in ${daysMin}–${daysMax} days`}</span>
         <span class="btn sm">{ar ? 'اطلب قطعتك' : 'Request your piece'}</span>
       </span>
     </a>
@@ -201,7 +203,7 @@ soPages.get('/:lang{(?:ar|en)}/special', async (c) => {
         <h1>{w.reqH}</h1>
         <p>{w.reqSub}</p>
         <div class="so-facts">
-          <div><b>{w.f24}</b>{w.f24s}</div><div><b>{w.fPct}</b>{w.fPcts}</div><div><b>{w.fDays}</b>{w.fDayss}</div>
+          <div><b>{w.f24}</b>{w.f24s}</div><div><b>{s.pct}%</b>{w.fPcts}</div><div><b>{w.fDays(s.daysMin, s.daysMax)}</b>{w.fDayss}</div>
         </div>
       </div>
       <form class="form so-form" novalidate data-so-form data-max={MAX_SO_ITEMS} data-prefill={prefill || undefined} data-brand={brandPick || undefined}>
@@ -233,7 +235,7 @@ soPages.get('/:lang{(?:ar|en)}/special', async (c) => {
           <input class="vh" name="website" tabindex={-1} autocomplete="off" aria-hidden="true" />
         </fieldset>
 
-        <div class="so-note">{SoIcons.info}<p>{w.info}</p></div>
+        <div class="so-note">{SoIcons.info}<p>{w.info(s.pct)}</p></div>
         <p class="form-err" data-form-err role="alert" hidden></p>
         <div class="so-btns"><button class="btn wide" type="submit">{w.send}</button></div>
         <p class="so-small">{w.reply}</p>
@@ -347,11 +349,11 @@ soPages.get('/:lang{(?:ar|en)}/special/:num{SO-[0-9]+}', async (c) => {
           <div class="so-pay">
             <div><span>{many ? w.pPrices : w.pPrice}</span><span>{lyd(o.price, lang)}</span></div>
             <div><span>{w.delivery}{o.area || o.city ? <small class="muted"> ({o.area || o.city})</small> : null}</span><span>{fee === null ? w.delChat : fee === 0 ? (lang === 'ar' ? 'مجاني' : 'Free') : lyd(fee, lang)}</span></div>
-            <div class="left"><span>{w.total}</span><span>{lyd(o.price + (fee ?? 0), lang)}</span></div>
+            <div class="left"><span>{w.total}</span><span>{lyd(o.price + (fee ?? 0), lang)}{fee === null ? <small> {w.plusDel}</small> : null}</span></div>
           </div>
           <div class="so-split">
             <div class="now"><small>{w.depNowPct(s.pct)}</small><b>{lyd(o.deposit, lang)}</b></div>
-            <div><small>{w.restAt}</small><b>{lyd(restOf(o), lang)}</b><small>{w.restHow}</small></div>
+            <div><small>{w.restAt}</small><b>{lyd(restOf(o), lang)}</b>{fee === null ? <small>{w.plusDel}</small> : null}<small>{w.restHow}</small></div>
           </div>
           <div class="so-when"><span class="cal">{SoIcons.cal}</span><span><b>{daysTxt}</b><small>{w.expected(between(from, to, lang))}</small></span></div>
         </div>
@@ -462,6 +464,7 @@ soPages.get('/:lang{(?:ar|en)}/special/:num{SO-[0-9]+}', async (c) => {
           <div class="so-linkbox"><input readonly value={link} dir="ltr" aria-label={w.saveLink} data-so-link-box /><button class="btn sm" type="button" data-so-copy data-done={w.copied}>{w.copyLink}</button></div>
         </div>
       ) : head(SO_TITLE[lang][status], sub)}
+      {status === 'delivered' && o.issue ? <p class="so-safe">{o.refunded_at ? w.issueRefunded : o.issue === 'refund' ? w.issueRefund : w.issueReplace}</p> : null}
       {fresh ? null : <p class="so-here">{w.updates}</p>}
       <h2 class="h">{w.stepsH}</h2>
       <Steps lang={lang} o={o} events={events} />
@@ -473,7 +476,7 @@ soPages.get('/:lang{(?:ar|en)}/special/:num{SO-[0-9]+}', async (c) => {
             <div class="paid"><span>✓ {w.depPaidRow}</span><span>{lyd(o.deposit, lang)}</span></div>
             <div><span>{w.restPiece}</span><span>{lyd(Math.max(0, o.price - o.deposit), lang)}</span></div>
             <div><span>{w.delivery}</span><span>{o.delivery_fee === null ? w.delChat : o.delivery_fee === 0 ? (lang === 'ar' ? 'مجاني' : 'Free') : lyd(o.delivery_fee, lang)}</span></div>
-            {status === 'delivered' ? null : <div class="left"><span>{w.payOnDel} <small>{w.payOnDelHow}</small></span><span>{lyd(restOf(o), lang)}</span></div>}
+            {status === 'delivered' ? null : <div class="left"><span>{w.payOnDel} <small>{w.payOnDelHow}</small></span><span>{lyd(restOf(o), lang)}{o.delivery_fee === null ? <small> {w.plusDel}</small> : null}</span></div>}
           </div>
           {status === 'delivered' ? null : <p class="so-lock">{SoIcons.lock}<span>{w.lock}</span></p>}
         </div>

@@ -370,7 +370,7 @@ r6Pages.get('/special/:id{[0-9]+}', async (c) => {
                 </select></label>
               </div>
             ) : null}
-            {(status === 'declined' || o.issue === 'refund') && !o.refunded_at ? <button type="button" class="a-btn danger" data-so-act={`${o.id}:refunded`} data-confirm={`Mark the deposit of ${lyd(o.deposit)} as refunded?`}>Deposit refunded</button> : null}
+            {status === 'delivered' && o.issue === 'refund' && !o.refunded_at ? <button type="button" class="a-btn danger" data-so-act={`${o.id}:refunded`} data-confirm={`Mark the deposit of ${lyd(o.deposit)} as refunded?`}>Deposit refunded</button> : null}
             {o.refunded_at ? <p><span class="tag">Deposit refunded {libyaDay(o.refunded_at)}</span></p> : null}
           </form>
         ) : null}
@@ -654,7 +654,7 @@ r6Pages.get('/special/report', async (c) => {
   const [m30, all, held, why] = await Promise.all([
     row("WHERE created_at > datetime('now', '-30 days')"),
     row(''),
-    db.prepare("SELECT count(*) AS n, coalesce(sum(deposit), 0) AS sum FROM special_orders WHERE deposit_paid_at IS NOT NULL AND refunded_at IS NULL AND status NOT IN ('delivered', 'declined')").first<{ n: number; sum: number }>(),
+    db.prepare("SELECT count(*) AS n, coalesce(sum(deposit), 0) AS sum FROM special_orders WHERE deposit_paid_at IS NOT NULL AND refunded_at IS NULL AND status != 'delivered'").first<{ n: number; sum: number }>(),
     db.prepare("SELECT declined_by, count(*) AS n FROM special_orders WHERE status = 'declined' GROUP BY declined_by").all<{ declined_by: string; n: number }>(),
   ])
   const cols = [['Last 30 days', m30], ['All time', all]] as const
@@ -664,7 +664,7 @@ r6Pages.get('/special/report', async (c) => {
       <div class="a-head"><h1>Special orders report</h1><a class="a-btn" href="/admin/special">All special orders</a></div>
       <div class="a-stats">
         <div><b>{held?.n ?? 0}</b>deposits held</div>
-        <div><b>{fmtLyd(held?.sum ?? 0)}</b>LYD held until delivery</div>
+        <div><b>{fmtLyd(held?.sum ?? 0)}</b>LYD held (until delivery or refund)</div>
       </div>
       <div class="a-table-wrap">
         <table class="a-table so-rep">
@@ -729,6 +729,7 @@ r6Api.post('/special-settings', async (c) => {
   const pct = int(b.pct, 1, 100), valid = int(b.valid, 1, 30), hold = int(b.hold, 1, 90), dmin = int(b.days_min, 1, 120), dmax = int(b.days_max, 1, 180)
   if (pct == null || valid == null || hold == null || dmin == null || dmax == null || dmax < dmin) return c.json({ error: 'Check the numbers' }, 422)
   const off = brands.filter((x) => b[`brand:${x.id}`] === false).map((x) => x.id)
+  if (brands.length && off.length >= brands.length) return c.json({ error: 'Leave at least one brand on' }, 422)
   const kv: [string, string][] = [
     ['so_on', b.on === true ? '1' : '0'], ['so_brands_off', off.join(',')], ['so_courier_on', b.courier === true ? '1' : '0'],
     ['so_lypay', String(b.lypay ?? '').slice(0, 600)], ['so_deposit_pct', String(pct)], ['so_valid_days', String(valid)], ['so_hold_days', String(hold)],
