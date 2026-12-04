@@ -47,7 +47,7 @@ h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.05rem; margin: 0 0 10px; 
 .a-table-wrap > p.a-muted { margin: 0; padding: 16px 14px; }
 .a-table-wrap:has(> p.a-muted) thead { display: none; } /* empty list: just the sentence */
 .a-table { width: 100%; border-collapse: collapse; font-size: medium; line-height: normal; }
-.a-table td > br + code { display: block; } /* a code on its own line: no taller than it was before the doctype */
+.a-table td > br + code { display: block; width: fit-content; position: relative; } /* a code on its own line: no taller than before the doctype; on top of the link's bigger tap area, as before */
 .a-table th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8C7B80; background: #FBF4F6; padding: 8px 10px; text-align: start; }
 .a-table td { padding: 8px 10px; border-top: 1px solid #F0E3E6; vertical-align: middle; }
 .a-thumb { width: 44px; height: 55px; object-fit: cover; border-radius: 6px; background: #F6ECEE; display: block; }
