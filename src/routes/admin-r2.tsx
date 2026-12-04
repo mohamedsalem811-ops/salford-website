@@ -9,6 +9,7 @@ import { STATUS_EN, isStatus, waCustomer } from '../lib/orders'
 import { loyaltyPctOf } from '../lib/checkout'
 import { Shell, libyaTime } from '../views/admin-shell'
 import { PeekThumb, orderPieces } from './admin-r5'
+import { specialFor, SpecialRows } from './admin-r6'
 
 type Vars = { admin: { id: number; email: string } }
 export const r2Pages = new Hono<{ Bindings: Env; Variables: Vars }>()
@@ -104,11 +105,27 @@ r2Pages.get('/customers', async (c) => {
 r2Pages.get('/customers/:phone{0[0-9]{9}}', async (c) => {
   const phone = c.req.param('phone')
   const db = c.env.DB
-  const [{ results: orders }, s] = await Promise.all([
+  const [{ results: orders }, s, special] = await Promise.all([
     db.prepare('SELECT id, number, created_at, name, city, total, status, paid, discount_kind, loyalty FROM orders WHERE phone = ? ORDER BY id DESC').bind(phone).all<Record<string, string | number>>(),
     getSettings(db),
+    specialFor(db, phone),
   ])
-  if (!orders.length) return c.redirect('/admin/customers')
+  if (!orders.length && !special.length) return c.redirect('/admin/customers')
+  if (!orders.length) {
+    return c.html(
+      <Shell title={special[0].name} nav="customers">
+        <div class="a-head"><h1><bdi>{special[0].name}</bdi>{special.length >= 2 ? <span class="tag ret">Returning</span> : null}</h1><a class="a-btn" href="/admin/customers">All customers</a></div>
+        <div class="a-card">
+          <dl class="a-dl">
+            <dt>Phone</dt><dd dir="ltr">{phone} · <a href={waCustomer(phone)} target="_blank" rel="noopener">WhatsApp</a></dd>
+            <dt>City</dt><dd dir="auto">{special[0].city}</dd>
+            <dt>Shop orders</dt><dd>None yet</dd>
+          </dl>
+        </div>
+        <SpecialRows rows={special} />
+      </Shell>,
+    )
+  }
   const delivered = orders.filter((o) => o.status === 'delivered')
   const spent = delivered.reduce((t, o) => t + Number(o.total), 0)
   const live = orders.filter((o) => o.status !== 'cancelled').length
@@ -147,6 +164,7 @@ r2Pages.get('/customers/:phone{0[0-9]{9}}', async (c) => {
           </tbody>
         </table>
       </div>
+      <SpecialRows rows={special} />
     </Shell>,
   )
 })

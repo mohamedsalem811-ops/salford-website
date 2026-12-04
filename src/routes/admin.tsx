@@ -13,6 +13,7 @@ import { r1Pages } from './admin-r1'
 import { r2Pages } from './admin-r2'
 import { r3Pages } from './admin-r3'
 import { r4Pages, OccasionsDue } from './admin-r4'
+import { r6Pages } from './admin-r6'
 import { onSwitch, reviewUrl } from '../lib/r3'
 import { askMessage, remindMessage, piecesOf, thumbsFor, REMIND_DAYS } from '../lib/r5'
 import { PeekThumb } from './admin-r5'
@@ -100,6 +101,7 @@ admin.route('/', r1Pages)
 admin.route('/', r2Pages)
 admin.route('/', r3Pages)
 admin.route('/', r4Pages)
+admin.route('/', r6Pages)
 
 /* ---------- products ---------- */
 admin.get('/', async (c) => {

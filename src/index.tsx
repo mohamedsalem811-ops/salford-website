@@ -8,6 +8,8 @@ import { V } from './views/layout'
 import { setMediaBase } from './lib/media'
 import { store, notFound } from './routes/store'
 import { api } from './routes/api'
+import { soApi } from './routes/special-api'
+import { soPages } from './routes/special'
 import { media } from './routes/media'
 import { admin } from './routes/admin'
 
@@ -74,8 +76,10 @@ app.get('/a/:file', (c) => {
 })
 
 app.route('/m', media)
+app.route('/api/special', soApi)
 app.route('/api', api)
 app.route('/admin', admin)
+app.route('/', soPages)
 app.route('/', store)
 
 app.notFound(async (c) => {

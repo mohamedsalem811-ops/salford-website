@@ -277,3 +277,46 @@ dialog.pv[open] { display: grid; align-items: end; justify-items: center; }
   .a-preview summary { padding-block: 10px; }
   .a-inline input[type="checkbox"], .a-checks input[type="checkbox"] { width: 22px; height: 22px; }
 }
+
+/* ---------- Release 6: special orders ---------- */
+.a-note { background: #FFF6E5; border: 1px solid #F2D9A8; color: #6B4A12; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+.so-stats a { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; min-width: 0; color: inherit; text-decoration: none; }
+.so-stats a:hover { border-color: #C9A3B0; }
+.so-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.so-filter input[type="search"] { flex: 1 1 220px; width: auto; }
+.so-filter select { width: auto; flex: 0 1 180px; }
+.so-list .c-so { display: flex; gap: 10px; align-items: center; min-width: 160px; }
+.so-th { flex: none; width: 48px; height: 48px; border-radius: 8px; overflow: hidden; background: #F7EEF1; display: grid; place-items: center; color: #B48A98; text-decoration: none; }
+.so-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.so-list .c-t { display: block; font-size: 12px; color: #8a7a80; }
+.so-hot { font-weight: 600; color: #8A4510; }
+.tag.so-st-new { background: #FDEEDC; color: #8A4510; } .tag.so-st-quoted { background: #F3E8FB; color: #5B3A87; }
+.tag.so-st-agreed { background: #FFF1C9; color: #6B5310; } .tag.so-st-paid, .tag.so-st-ordered, .tag.so-st-shipping, .tag.so-st-arrived, .tag.so-st-out { background: #E1EEFB; color: #1F4F86; }
+.tag.so-st-delivered { background: #E3F3E9; color: #22663F; } .tag.so-st-declined { background: #EFE9EB; color: #6A5A60; }
+.so-want + .so-want { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.so-want h3 { margin: 0 0 8px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.so-pp { margin-inline-start: auto; font-weight: 600; }
+.so-phs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.so-phs img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; display: block; background: #F7EEF1; }
+.so-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.so-cols .a-dl dd { overflow-wrap: anywhere; }
+.so-steps { list-style: none; padding: 0; margin: 0 0 10px; }
+.so-steps li { padding: 5px 0 5px 26px; position: relative; color: #8a7a80; }
+.so-steps li::before { content: ''; position: absolute; left: 4px; top: 9px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #D9C6CC; box-sizing: border-box; }
+.so-steps li.done { color: var(--ink); } .so-steps li.done::before { background: #2E8B57; border-color: #2E8B57; }
+.so-calc { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; min-width: 0; }
+.so-calc legend { font-weight: 600; padding: 0 6px; }
+.so-k summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.so-kg { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.so-kout { background: #F7F3F5; border-radius: 8px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.so-sum { background: #F3E8FB; border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.so-sendbox { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.a-f .a-row input.so-n, .so-n { flex: 0 1 90px; min-width: 64px; width: 90px; }
+.so-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 10px; }
+.so-inline .a-f { flex: 1 1 220px; margin: 0; }
+.so-warn-a { background: #FBE3E1; color: #7A1D15; border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.so-receipt-th { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; display: block; }
+.so-issue { margin-top: 10px; }
+.so-bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 12px; }
+.so-new h2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.so-rep th { text-align: start; }

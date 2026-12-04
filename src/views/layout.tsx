@@ -176,6 +176,7 @@ export function Layout(props: PageMeta & { brands: Brand[]; settings: Record<str
                 <a href={`/${lang}/page/about`}>{tr.about}</a>
                 <a href={`/${lang}/page/delivery`}>{tr.deliveryReturns}</a>
                 <a href={`/${lang}/page/trust`}>{tr.trust}</a>
+                {props.settings.so_on === '1' ? <a href={`/${lang}/special`}>{lang === 'ar' ? 'طلب خاص' : 'Special order'}</a> : null}
                 <a href={`/${lang}/page/contact`}>{tr.contact}</a>
               </nav>
               <div class="fcol fpay">

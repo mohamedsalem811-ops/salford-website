@@ -38,8 +38,8 @@ api.get('/cart', async (c) => {
   })
 })
 
-const clean = (s: unknown, max: number) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max)
-const ipHashOf = async (c: { req: { header: (k: string) => string | undefined } }, salt: string) => (await sha256hex(salt + (c.req.header('cf-connecting-ip') ?? ''))).slice(0, 32)
+export const clean = (s: unknown, max: number) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max)
+export const ipHashOf = async (c: { req: { header: (k: string) => string | undefined } }, salt: string) => (await sha256hex(salt + (c.req.header('cf-connecting-ip') ?? ''))).slice(0, 32)
 const areaIdOf = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0 }
 
 /** What the cart and checkout show; the same sums the order will be charged (prices from the shop, never from the browser). */
@@ -207,7 +207,7 @@ api.post('/orders', async (c) => {
 /* ---------- Release 3: waiting list and reviews ---------- */
 
 /** Counts this connection's tries of one kind in the last hour, and notes one more. True when over the limit. */
-async function overLimit(db: D1Database, kind: string, ipHash: string, max: number) {
+export async function overLimit(db: D1Database, kind: string, ipHash: string, max: number) {
   const r = await db.prepare("SELECT count(*) AS n FROM attempts WHERE kind = ? AND ip_hash = ? AND at > datetime('now', '-1 hour')").bind(kind, ipHash).first<{ n: number }>()
   if ((r?.n ?? 0) >= max) return true
   await db.batch([
