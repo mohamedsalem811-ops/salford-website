@@ -3,6 +3,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'IBM Plex Sans Arabic', Tahoma, sans-serif; }
 [hidden] { display: none !important; }
+/* Kept from before the doctype (quirks mode): the space under forms, and table text at the browser's normal size. */
+form { margin-block-end: 1em; }
+.a-btns > form { margin-block-end: 0; } /* in a row of buttons the space only pushed that button out of line */
 a { color: var(--mauve); }
 h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
 :focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
@@ -43,7 +46,8 @@ h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.05rem; margin: 0 0 10px; 
 .a-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .a-table-wrap > p.a-muted { margin: 0; padding: 16px 14px; }
 .a-table-wrap:has(> p.a-muted) thead { display: none; } /* empty list: just the sentence */
-.a-table { width: 100%; border-collapse: collapse; }
+.a-table { width: 100%; border-collapse: collapse; font-size: medium; line-height: normal; }
+.a-table td > br + code { display: block; } /* a code on its own line: no taller than it was before the doctype */
 .a-table th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8C7B80; background: #FBF4F6; padding: 8px 10px; text-align: start; }
 .a-table td { padding: 8px 10px; border-top: 1px solid #F0E3E6; vertical-align: middle; }
 .a-thumb { width: 44px; height: 55px; object-fit: cover; border-radius: 6px; background: #F6ECEE; display: block; }
@@ -109,6 +113,7 @@ h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.05rem; margin: 0 0 10px; 
   .c-brand { grid-area: brand; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c-price { grid-area: price; text-align: end; } .c-stock { grid-area: stock; } .c-st { grid-area: st; } .c-act { grid-area: act; justify-self: end; }
   .c-nm .tag { margin: 2px 6px 0 0; }
+  .a-plist .c-stock, .a-plist .c-st, .a-olist .c-st { display: flex; flex-wrap: wrap; align-items: center; } /* only a switch or pills: no text line around them, so they stay level with the row (as before the doctype) */
   .a-olist tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "no st" "cust tot" "city items" "pay pay" "date ch"; gap: 3px 10px; padding: 12px; border-top: 1px solid #F0E3E6; }
   .a-olist tr:first-child { border-top: 0; }
   .a-olist .c-no { grid-area: no; } .a-olist .c-st { grid-area: st; justify-self: end; } .c-cust { grid-area: cust; }
@@ -129,6 +134,7 @@ h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.05rem; margin: 0 0 10px; 
   .a-stack td:first-child { text-align: left; font-size: 16px; padding-bottom: 6px; }
   .a-stack td.a-btns { display: flex; justify-content: flex-start; gap: 8px; padding-top: 8px; }
   .a-stack td .tag { margin: 0 0 0 4px; }
+  .a-stack td[data-l="Status"] > .tag { display: block; width: fit-content; margin: 0 0 0 auto; } /* a pill on its own: level with its label */
 }
 
 /* ---------- Release 1: offers, codes, delivery ---------- */
@@ -184,6 +190,7 @@ label.a-btn { cursor: pointer; }
 /* order items: brand over the name, so the name gets the room on a phone */
 .a-table td.c-it small { display: block; color: var(--muted); font-size: 12px; letter-spacing: .03em; }
 .a-table td.c-it span[dir] { display: block; text-align: left; }
+.a-table td.c-it code:last-child { display: block; } /* the code on its own line, no taller than before the doctype */
 .a-table td.c-q { white-space: nowrap; }
 html.pv-open { overflow: hidden; }
 dialog.pv { padding: 0; border: 0; background: transparent; max-width: none; max-height: none; width: 100%; height: 100%; margin: 0; overflow: visible; color: var(--ink); }
