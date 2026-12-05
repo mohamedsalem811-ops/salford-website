@@ -137,3 +137,40 @@ test('every page starts with the doctype, so browsers use standards mode (not qu
     assert.equal(body.split('<!DOCTYPE').length, 2, `${p} has one doctype`)
   }
 })
+
+test('no empty pages for Google (soft 404)', async () => {
+  DB.sqlite.exec(`
+    INSERT INTO products (id, code, brand_id, category_id, name_en, short_en, short_ar, price) VALUES (40, 'PD-40', 'pandora', 'earrings', 'Heart Studs', '', '', 90000);
+    INSERT INTO media (product_id, kind, source, r2_key, sizes, status) VALUES (40, 'image', 'upload', 'p/40/a', '[400]', 'ok');
+    UPDATE settings SET value = 'soft404' WHERE key = 'catalog_v';
+  `)
+  // jump past the catalog re-check interval so this copy sees the new piece
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_000 })
+  try {
+    const robots = (h: string) => /<meta name="robots"[^>]*noindex/.test(h)
+    // a brand page only offers the categories that brand has pieces in
+    const sw = await (await get('/en/brand/swarovski')).text()
+    assert.ok(sw.includes('/en/brand/swarovski?cat=necklaces') && !sw.includes('/en/brand/swarovski?cat=earrings'), 'no empty category button on a brand page')
+    assert.ok(!robots(sw), 'a brand page with pieces can be on Google')
+    const pd = await (await get('/en/brand/pandora')).text()
+    assert.ok(pd.includes('/en/brand/pandora?cat=earrings') && !pd.includes('/en/brand/pandora?cat=necklaces'))
+    // the shop filtered by a brand does the same
+    const shopPd = await (await get('/en/shop?brand=pandora')).text()
+    assert.ok(shopPd.includes('cat=earrings') && !shopPd.includes('cat=bracelets'))
+    // an empty list, a search, or a brand with nothing yet stays out of Google
+    assert.ok(robots(await (await get('/en/brand/swarovski?cat=earrings')).text()), 'empty category list is noindex')
+    assert.ok(robots(await (await get('/en/shop?q=zzqqxx')).text()), 'search results are noindex')
+    assert.ok(robots(await (await get('/en/shop?q=swan')).text()), 'search results with pieces are noindex too')
+    assert.ok(robots(await (await get('/ar/brand/apm')).text()), 'a brand coming soon is noindex')
+    assert.ok(!robots(await (await get('/en/shop')).text()) && !robots(await (await get('/en/shop?cat=necklaces')).text()))
+    // an old-site piece that no longer exists is a real 404, not a jump to the shop
+    assert.equal((await get('/en/product/old-gone-123')).status, 404)
+    DB.sqlite.exec("UPDATE products SET legacy_id = 'old-swan' WHERE id = 1; UPDATE settings SET value = 'soft404b' WHERE key = 'catalog_v'")
+    mock.timers.tick(60_000)
+    const old = await get('/ar/product/old-swan')
+    assert.equal(old.status, 301)
+    assert.equal(old.headers.get('location'), '/ar/p/1')
+  } finally {
+    mock.timers.reset()
+  }
+})

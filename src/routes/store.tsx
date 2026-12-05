@@ -73,7 +73,9 @@ store.get('/:lang{(?:ar|en)}', (c) => c.redirect(`/${c.req.param('lang')}/`, 301
 store.get('/:lang{(?:ar|en)}/product/:legacy', async (c) => {
   const legacy = c.req.param('legacy')
   const row = (await catalog(c)).products.find((p) => p.legacy_id === legacy)
-  return c.redirect(row ? `/${c.req.param('lang')}/p/${row.id}` : `/${c.req.param('lang')}/shop`, 301)
+  // a piece from the old site that is gone gets a real "not found" (sending it to the shop makes Google call it a soft 404)
+  if (!row) return notFound(c, c.req.param('lang') as Lang)
+  return c.redirect(`/${c.req.param('lang')}/p/${row.id}`, 301)
 })
 store.get('/:lang{(?:ar|en)}/products', async (c) => {
   const lang = c.req.param('lang')
@@ -243,8 +245,9 @@ async function listing(c: C, lang: Lang, brandId?: string) {
   const brandQ = brandId ?? (u.searchParams.get('brand') || undefined)
   const brand = brandQ ? b.brands.find((x) => x.id === brandQ) : undefined
   if (brandId && !brand) return notFound(c, lang)
-  // only categories with pieces, plus the one asked for (so an old link still shows which is picked)
-  const cats = b.cat.cats.filter((x) => x.id === cat || b.cat.shopCats.some((y) => y.id === x.id))
+  // only categories with pieces (of this brand, when one is picked), plus the one asked for (so an old link still shows which is picked)
+  const brandCats = new Set(b.cat.products.filter((p) => (!brand || p.brand_id === brand.id) && b.cat.media.get(p.id)?.length).map((p) => p.category_id))
+  const cats = b.cat.cats.filter((x) => x.id === cat || (brandCats.has(x.id) && b.cat.shopCats.some((y) => y.id === x.id)))
   const items = listFrom(b.cat, { brand: brand?.id, cat, q, sort })
   const soon = !!brand && !b.cat.shopBrands.some((x) => x.id === brand.id)
   const wa = waNumber(b.settings.whatsapp || '')
@@ -258,7 +261,9 @@ async function listing(c: C, lang: Lang, brandId?: string) {
     return `/${lang}${basePath}${s ? `?${s}` : ''}`
   }
   const title = q ? (lang === 'ar' ? `«${q}»` : `“${q}”`) : brand ? brand.name : cat ? (lang === 'ar' ? cats.find((x) => x.id === cat)?.name_ar : cats.find((x) => x.id === cat)?.name_en) ?? tr.shop : tr.shop
-  return render(c, { lang, path: basePath, title, active: brandId ? 'brands' : 'shop', desc: brand ? (lang === 'ar' ? brand.story_ar : brand.story_en) : undefined }, b, (
+  // search results and empty lists stay out of Google (an empty page is what it calls a "soft 404")
+  const hide = !!q || !items.length
+  return render(c, { lang, path: basePath, title, active: brandId ? 'brands' : 'shop', desc: brand ? (lang === 'ar' ? brand.story_ar : brand.story_en) : undefined, noindex: hide }, b, (
     <>
       {brand ? (
         <section class={`brand-head t-${brand.tint}`}>
